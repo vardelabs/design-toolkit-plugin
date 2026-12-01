@@ -295,7 +295,7 @@ async function recordPass(browser, opts, pass, themes, looks) {
       mkdirSync(dirs[theme], { recursive: true });
       const seen = await recordTheme(browser, opts, pass, looks[theme], dirs[theme]);
       if (!seen.moving) stillThemes.push(theme);
-      report ??= seen;
+      report ??= { ...seen, brokenImages: [], pageErrors: [] };
       report = { ...report, brokenImages: [...report.brokenImages, ...seen.brokenImages], pageErrors: [...new Set([...report.pageErrors, ...seen.pageErrors])] };
     }
     // A theme may be still on purpose, such as a static indicator in dark, so the clip fails only when no

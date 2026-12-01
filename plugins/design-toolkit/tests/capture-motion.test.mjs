@@ -224,6 +224,15 @@ test('a theme that is still on purpose records beside a theme that moves', { ski
   assert.ok(existsSync(out.gif));
 });
 
+test('each theme lists its broken images once', { skip: SKIP }, () => {
+  const dir = workdir();
+  const url = page(dir, '<style>#b{width:40px;height:20px;background:#08c;animation:pulse 1s linear infinite}@keyframes pulse{to{opacity:.5}}'
+    + '@media (prefers-color-scheme: dark){body{background:#000}}</style><div id="b"></div><img src="missing.png" alt="">');
+  const out = record(['--url', url, '--out', dir, '--name', 'broken', '--selector', '#b', '--duration', '400', '--fps', '10', '--strip', '2', '--viewport', '200x100']);
+  assert.deepEqual(out.themes, ['light', 'dark']);
+  assert.deepEqual(out.brokenImages, ['missing.png', 'missing.png']);
+});
+
 test('a missing ffmpeg fails before any browser starts, and says how to install it', () => {
   const run = spawnSync(process.execPath, [MOTION, '--url', FIXTURE, '--out', workdir()], { encoding: 'utf8', env: { ...process.env, FFMPEG_PATH: join(tmpdir(), 'no-such-ffmpeg') } });
   assert.equal(run.status, 1);
