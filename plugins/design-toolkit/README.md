@@ -1,8 +1,8 @@
 # Design Toolkit
 
-**Version:** 0.19.1 | **Status:** Beta | **Author:** Varde Labs
+**Version:** 0.20.1 | **Status:** Beta | **Author:** Varde Labs
 
-Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, and `design-system-doc` writes a repo's `DESIGN.md` from its real tokens.
+Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, `design-system-doc` writes a repo's `DESIGN.md` from its real tokens, and `draw-icons` draws custom SVG icon sets fitted to a product.
 
 ## Install
 
@@ -19,6 +19,7 @@ See the repository README.
 | `design-system-sync` | The merge hook's notice, "sync the design system", "the library is stale" | Rebuilds a repo's private Design System library from its default branch in a temporary detached worktree, republishes it with the Artifact tool, and reports the commit and the cards that changed. The repo declares the artifact, source paths, and commands in `.design-toolkit.json`. |
 | `site-taste` | Building, redesigning, or restyling a landing page, marketing site, portfolio, product page, or one-pager, including one that "looks AI-made" and should be rebuilt; a report-only ask goes to `design-audit` | Art direction for marketing pages, vendored from taste-skill v2. Deals a researched direction from a library of studied sites, writes the copy deck before markup, gates the page with its own linter and real-browser inspector, and runs a screenshot critique loop. |
 | `design-system-doc` | "Write a DESIGN.md", "document this repo's design system", screens that keep drifting | Writes a repo-level `DESIGN.md` that every UI session reads first: tokens with light and dark values, type scale, spacing, component rules, measured rules named by their ui-inspect rule, and banned patterns. A script reads the repo's custom properties and token JSON and cites each value to `file:line`; each gap becomes an open question, never an invented value. Adds a pointer line to the repo's `CLAUDE.md`. |
+| `draw-icons` | New or redrawn icons, icons in a named style or mood, own icons in place of an icon library, "add an icon for X" | Draws custom SVG icons, one or a full set, fitted to the product's type, corners, surfaces and density, or to the project's own icons. Settles the style's rules first and keeps them in a project `ICONS.md`, renders each icon on a contact sheet at display size before reporting it, and wires the icons in with `currentColor` and a fillable body. Vendored from ronykax/skills. |
 
 ### Routing
 
@@ -26,6 +27,7 @@ See the repository README.
 - **App screens go to `design-spec` and `ui-inspect`.** Dashboards, settings, forms, and other product UI are not marketing pages. `site-taste` states this in its description and does not fire on them.
 - **CSS technique goes to `css-toolkit:good-css`.** good-css owns how to write the CSS: layout methods, cascade, tokens in code. `site-taste` owns art direction: what the page says, how it is composed, its type, palette, and pictures.
 - **House rules and brand devices.** The `site-taste` house rules ban eyebrow labels, monospace, numbered lists of sections, thin rules, gradients, resting shadows, and some palettes. When a brand's own guide uses one of these on purpose, pass that rule to the inspector with `--allow <rule>` and say why in the review.
+- **Icons go to `draw-icons`; icon alignment goes to `ui-inspect`.** draw-icons makes the SVGs. ui-inspect measures where they sit on a rendered screen. Brand logos stay official marks and are never redrawn.
 - **`scripts/assets.mjs` calls external APIs.** It searches open collections (Openverse, Wikimedia Commons, museum and archive APIs) and downloads the pictures it picks. Run it only where the host may make those calls.
 
 ## Hooks
@@ -34,11 +36,13 @@ See the repository README.
 
 ## Requirements
 
-`scripts/capture.mjs` and `ui-inspect`'s `scripts/inspect.mjs` need Node 22 or later and a Chromium-based browser. It uses `CHROME_PATH` when set, then an installed Chrome, Edge, or Chromium, then a Chromium that Playwright downloaded, from any of its cache folders (full build first, then the headless shell, newest first). It installs nothing. On a Linux host that blocks the Chromium sandbox, it retries once with `--no-sandbox`, as Playwright does there by default, and prints a note. If Chrome hangs at start, it kills that Chrome and retries once with a fresh profile.
+`scripts/capture.mjs` and `ui-inspect`'s `scripts/inspect.mjs` need Node 22 or later and a Chromium-based browser. It uses `CHROME_PATH` when set, then an installed Chrome, Edge, or Chromium, then a Chromium that Playwright downloaded, from any of its cache folders (full build first, then the headless shell, newest first; on macOS the headless shell comes first, because the full build shows a Dock icon on each launch). It installs nothing. If the script ends before it closes Chrome, on exit or on SIGINT, SIGTERM, or SIGHUP, it kills that Chrome. On a Linux host that blocks the Chromium sandbox, it retries once with `--no-sandbox`, as Playwright does there by default, and prints a note. If Chrome hangs at start, it kills that Chrome and retries once with a fresh profile.
 
 `design-spec`'s `scripts/capture-motion.mjs` uses the same browser and also needs ffmpeg with the libx264 encoder, from `FFMPEG_PATH` or the path. It fails with an install hint when ffmpeg is missing.
 
 `site-taste`'s `scripts/inspect.mjs` is upstream's and has none of these fallbacks. It uses `CHROME_PATH` or an installed Chrome, Edge, or Chromium. On a host with no installed browser, set `CHROME_PATH` to a Playwright Chromium. On a host that blocks the Chromium sandbox, point `CHROME_PATH` at a wrapper that adds `--no-sandbox`.
+
+`draw-icons`'s `scripts/sheet.mjs` needs Node and two npm packages, `@resvg/resvg-js` and `sharp`, pinned by the vendored lockfile. The skill installs them on first use with `npm install --prefix <skill-dir>/scripts`, which writes `node_modules` inside the installed plugin. A plugin update removes that folder, and the next sheet installs it again. On a host with no npm registry access, render the icons another way; the skill accepts any way to see the pixels.
 
 ## Upstream
 
@@ -52,6 +56,8 @@ See the repository README.
 
 `skills/design-audit` also adapts parts of [pbakaus/impeccable](https://github.com/pbakaus/impeccable) under the Apache License 2.0: fourteen detector rules, rewritten as source patterns in `scripts/lib/lint-rules.mjs`, and the edge-case and platform references in `references/impeccable/`. Its iOS and Android notes derive from ehmo's MIT-licensed `platform-design-skills`. `NOTICE.md` holds both credits, and `references/impeccable/UPSTREAM` lists the rules ported, skipped as duplicates, and left for a rendered-page check.
 
+`skills/draw-icons/` is vendored from [ronykax/skills](https://github.com/ronykax/skills) under the Apache License 2.0: `SKILL.md`, `references/styles.md`, and `scripts/` with its lockfile, byte-identical except one added sentence in the `SKILL.md` frontmatter description. Its `LICENSE` holds the license, `NOTICE.md` the credit, and its `UPSTREAM` lists what was taken, changed, and left out. To re-sync it, copy the files its `UPSTREAM` lists from the new commit, keep the frontmatter description's added sentence, and update the pin in `UPSTREAM` and the file hashes in `tests/draw-icons.test.mjs`.
+
 To re-sync, copy the files `skills/site-taste/UPSTREAM` lists from the new commit's `skills/taste-skill/` over `skills/site-taste/`, keeping its frontmatter, and copy `scripts/lib/cdp.mjs` to design-spec too. Carry any fixes in the inspector's probe and rules, and in the linter, its rules, and `tells.md`, over to ui-inspect and design-audit by hand, and any fixes in the type, colour, and layout references and `stitch-skill` over to design-system-doc's `laws.md`. Update the five `UPSTREAM` files, and run the tests.
 
 ## Tests
@@ -60,4 +66,4 @@ To re-sync, copy the files `skills/site-taste/UPSTREAM` lists from the new commi
 node --test 'plugins/design-toolkit/tests/*.test.mjs'
 ```
 
-The capture suite renders a local fixture page and both templates in headless Chrome, and skips when no browser is installed. The inspect suite runs every rule against a broken fixture and a clean one, and also skips with no browser. The site-taste suite checks that its `cdp.mjs` matches design-spec's, and lints and inspects a synthetic landing page, which must pass with 0 FAIL; the inspect step skips with no browser. The design-system-doc suite runs the token script on a fixture repo and checks that every cited value is on its cited line. The Playwright lookup suite builds fake browser caches in a temp folder and needs no browser.
+The capture suite renders a local fixture page and both templates in headless Chrome, and skips when no browser is installed. The inspect suite runs every rule against a broken fixture and a clean one, and also skips with no browser. The site-taste suite checks that its `cdp.mjs` matches design-spec's, and lints and inspects a synthetic landing page, which must pass with 0 FAIL; the inspect step skips with no browser. The design-system-doc suite runs the token script on a fixture repo and checks that every cited value is on its cited line. The draw-icons suite checks that its files match hashes taken at the `UPSTREAM` pin and that the skill loads under its name, and renders a fixture icon to a sheet when the sheet's npm packages are installed; that step skips otherwise. The Playwright lookup suite builds fake browser caches in a temp folder and needs no browser.

@@ -36,7 +36,19 @@ test('prefers full Chromium over the headless shell, then the newest revision', 
     'chromium-1200/chrome-linux/chrome',
     'chromium-1243/chrome-linux64/chrome',
   ]);
-  assert.equal(findPlaywrightChromium([root]), join(root, 'chromium-1243/chrome-linux64/chrome'));
+  assert.equal(findPlaywrightChromium([root], 'linux'), join(root, 'chromium-1243/chrome-linux64/chrome'));
+});
+
+test('prefers the headless shell on macOS, where the full build shows a Dock icon', () => {
+  const app = 'chromium-1300/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+  const root = cache([
+    app,
+    'chromium_headless_shell-1200/chrome-headless-shell-mac-arm64/chrome-headless-shell',
+    'chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell',
+  ]);
+  assert.equal(findPlaywrightChromium([root], 'darwin'), join(root, 'chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell'));
+  const appOnly = cache([app]);
+  assert.equal(findPlaywrightChromium([appOnly], 'darwin'), join(appOnly, app));
 });
 
 test('falls back to the headless shell when it is the only build', () => {
@@ -59,7 +71,7 @@ test('skips a file without its execute bit, such as a partial download', () => {
 test('ranks builds across every root, not root by root', () => {
   const first = cache(['chromium_headless_shell-1300/chrome-headless-shell-linux64/chrome-headless-shell']);
   const second = cache(['chromium-1243/chrome-linux64/chrome']);
-  assert.equal(findPlaywrightChromium([first, second]), join(second, 'chromium-1243/chrome-linux64/chrome'));
+  assert.equal(findPlaywrightChromium([first, second], 'linux'), join(second, 'chromium-1243/chrome-linux64/chrome'));
 });
 
 test('reads the Windows default cache under LOCALAPPDATA', () => {

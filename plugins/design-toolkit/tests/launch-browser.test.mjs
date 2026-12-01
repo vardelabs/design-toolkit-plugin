@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { childPids, hostRestrictsUserNamespaces, launchBrowser, useBundledChromiumIfNeeded } from '../skills/design-spec/scripts/lib/launch-browser.mjs';
+import { EventEmitter } from 'node:events';
+import { childPids, closeOnExit, hostRestrictsUserNamespaces, launchBrowser, useBundledChromiumIfNeeded } from '../skills/design-spec/scripts/lib/launch-browser.mjs';
 
 // The stderr tail cdp.mjs puts in its early-exit error, as an Ubuntu 24.04 host produced it.
 const SANDBOX_FAILURE = 'Chrome exited early, code null\n[0101/000000.000000:FATAL:zygote_host_impl_linux.cc(128)] No usable sandbox! If you are running on Ubuntu 23.10+ or another Linux distro that has disabled unprivileged user namespaces with AppArmor, see https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md.';
@@ -114,4 +115,76 @@ test('reads the AppArmor user-namespace restriction only on Linux', () => {
   assert.equal(hostRestrictsUserNamespaces('linux', () => '0\n'), false);
   assert.equal(hostRestrictsUserNamespaces('linux', () => { throw new Error('ENOENT'); }), false);
   assert.equal(hostRestrictsUserNamespaces('darwin', () => '1\n'), false);
+});
+
+function fakeChrome() {
+  const signals = [];
+  const browser = { proc: { kill: (signal) => signals.push(signal) }, closed: 0, close: async () => { browser.closed += 1; } };
+  return { browser, signals };
+}
+
+function fakeHost() {
+  const host = new EventEmitter();
+  host.pid = 4242;
+  host.raised = [];
+  host.kill = (pid, signal) => host.raised.push([pid, signal]);
+  return host;
+}
+
+test('kills Chrome when the script exits without closing it', () => {
+  const { browser, signals } = fakeChrome();
+  const host = fakeHost();
+  closeOnExit(browser, host);
+  host.emit('exit', 0);
+  assert.deepEqual(signals, ['SIGKILL']);
+});
+
+test('kills Chrome on SIGTERM, then lets the signal end the script', () => {
+  const { browser, signals } = fakeChrome();
+  const host = fakeHost();
+  closeOnExit(browser, host);
+  host.emit('SIGTERM', 'SIGTERM');
+  assert.deepEqual(signals, ['SIGKILL']);
+  assert.deepEqual(host.raised, [[4242, 'SIGTERM']]);
+  assert.equal(host.listenerCount('SIGTERM') + host.listenerCount('SIGINT') + host.listenerCount('exit'), 0);
+});
+
+test('the exit hooks stay until the close finishes, then go', async () => {
+  const signals = [];
+  let finish;
+  const browser = { proc: { kill: (signal) => signals.push(signal) }, close: () => new Promise((resolve) => { finish = resolve; }) };
+  const host = fakeHost();
+  closeOnExit(browser, host);
+  const closing = browser.close();
+  host.emit('exit', 0);
+  assert.deepEqual(signals, ['SIGKILL']);
+  finish();
+  await closing;
+  assert.equal(host.listenerCount('exit') + host.listenerCount('SIGINT') + host.listenerCount('SIGHUP'), 0);
+});
+
+test('a failed launch kills the Chrome that carries its tag', async () => {
+  const killed = [];
+  const children = (tag) => (TAG.test(tag) ? [7] : []);
+  const launch = async () => { throw new Error('CDP socket failed'); };
+  await assert.rejects(launchBrowser({ launch, warn: () => {}, children, kill: (pid) => killed.push(pid), host: fakeHost() }), /CDP socket failed/);
+  assert.deepEqual(killed, [7]);
+});
+
+test('a signal during the launch kills the Chrome being started, and a finished launch drops that guard', async () => {
+  const host = fakeHost();
+  const killed = [];
+  let started;
+  const launch = (opts) => new Promise((resolve) => { started = () => resolve(fakeChrome().browser); started.tag = opts.extraArgs.at(-1); });
+  const children = (tag) => (tag === started.tag ? [8] : []);
+  const pending = launchBrowser({ launch, warn: () => {}, children, kill: (pid) => killed.push(pid), host });
+  await new Promise((resolve) => setImmediate(resolve));
+  host.emit('SIGINT', 'SIGINT');
+  assert.deepEqual(killed, [8]);
+  assert.deepEqual(host.raised, [[4242, 'SIGINT']]);
+  started();
+  const browser = await pending;
+  assert.equal(host.listenerCount('exit'), 1);
+  await browser.close();
+  assert.equal(host.listenerCount('exit'), 0);
 });
