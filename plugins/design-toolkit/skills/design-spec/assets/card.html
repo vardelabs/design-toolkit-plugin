@@ -41,6 +41,18 @@
       ]
     }
   ],
+  "motion": [
+    {
+      "label": "Upload progress ring",
+      "lookFor": "The ring fills once in about a second and stops at the badge, with no flicker at the end.",
+      "clip": "shots/upload-ring.gif",
+      "strips": { "light": "shots/upload-ring-strip-light.png", "dark": "shots/upload-ring-strip-dark.png" },
+      "closeUp": {
+        "clip": "shots/upload-ring-close.gif",
+        "strips": { "light": "shots/upload-ring-close-strip-light.png", "dark": "shots/upload-ring-close-strip-dark.png" }
+      }
+    }
+  ],
   "columns": 2,
   "states": [
     {
@@ -112,6 +124,10 @@
   .guide-rows .theme { margin: 0; }
   .guide-row { background: var(--surface); padding: 6px; border-radius: 4px; }
   .screen + .guides, .guides + .guides { margin-top: 28px; }
+  .motion { margin-top: 28px; }
+  .motion h2 { font-size: 15px; margin: 0 0 6px; }
+  .plays { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .motion figure + .theme { margin-top: 10px; }
   .guides h2 { font-size: 15px; margin: 0 0 6px; }
   .states { display: grid; gap: 24px 20px; align-items: start; margin-top: 28px; }
   .screen + .states { margin-top: 36px; }
@@ -198,6 +214,24 @@
     return block;
   }
 
+  // The card is a still image, so a clip shows as its key frames, left to right in time, and names the GIF
+  // that plays it, which goes out right after the card.
+  function motionBlock(motion) {
+    const block = el('section', 'motion');
+    block.append(el('h2', '', motion.label));
+    if (motion.lookFor) block.append(lookLine(motion.lookFor));
+    const files = [motion.clip, motion.closeUp && motion.closeUp.clip].filter(Boolean).map((p) => p.split('/').pop());
+    block.append(el('p', 'plays', `Key frames, left to right. It plays in ${files.join(' and ')}, sent with this card.`));
+    const rows = [['', motion.strips], ['Close-up, ', motion.closeUp && motion.closeUp.strips]];
+    for (const [prefix, strips] of rows.filter(([, strips]) => strips)) {
+      for (const theme of THEMES.filter((t) => strips[t])) {
+        const label = prefix ? `${prefix}${theme}` : (theme === 'light' ? 'Light' : 'Dark');
+        block.append(el('p', 'theme', label), shot(strips[theme], `${motion.label}, ${label}`));
+      }
+    }
+    return block;
+  }
+
   function lookLine(text) {
     const look = el('p', 'look');
     look.append(el('b', '', 'Look for: '), document.createTextNode(text));
@@ -249,6 +283,7 @@
     if (lines > 3) summary.after(el('p', 'too-long', `This summary runs ${lines} lines; cut it to 3.`));
     (data.screens || []).forEach((screen) => card.append(screenBlock(screen)));
     (data.guides || []).forEach((guide) => card.append(guideBlock(guide)));
+    (data.motion || []).forEach((motion) => card.append(motionBlock(motion)));
     if ((data.states || []).length) card.append(statesGrid(data.states));
     if ((data.findings || []).length) card.append(findingsBlock(data.findings));
     const footer = el('footer');

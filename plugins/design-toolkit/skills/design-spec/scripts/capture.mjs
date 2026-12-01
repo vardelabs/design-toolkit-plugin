@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { cardTooTallMessage } from './lib/card-limit.mjs';
 import { launchBrowser, useBundledChromiumIfNeeded } from './lib/launch-browser.mjs';
 import { detectColorModes, planColorModes } from './lib/color-modes.mjs';
-import { openPage, parseTheme, parseViewport, preparePage, toUrl } from './lib/page.mjs';
+import { clipFor, openPage, parseTheme, parseViewport, preparePage, toUrl } from './lib/page.mjs';
 
 const SCALES = [2, 4];
 const EDGES = ['top', 'middle', 'bottom'];
@@ -97,27 +97,6 @@ async function drawGuides(page, guides, scale) {
   const missing = drawn.find((g) => g.missing);
   if (missing) throw new Error(`--guide "${missing.missing}" matched nothing`);
   return drawn;
-}
-
-// Several selectors crop to the union of their boxes, so a menu that overflows its dialog fits without a wide margin.
-async function clipFor(page, selectors, margin) {
-  const found = await page.eval((list) => {
-    const doc = document.documentElement;
-    const boxes = list.map((s) => {
-      const el = document.querySelector(s);
-      if (!el) return { missing: s };
-      const r = el.getBoundingClientRect();
-      return { x: r.left + scrollX, y: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY };
-    });
-    return { boxes, pageW: doc.scrollWidth, pageH: doc.scrollHeight };
-  }, selectors);
-  const missing = found.boxes.find((b) => b.missing);
-  if (missing) throw new Error(`--selector "${missing.missing}" matched nothing`);
-  const x = Math.max(0, Math.min(...found.boxes.map((b) => b.x)) - margin);
-  const y = Math.max(0, Math.min(...found.boxes.map((b) => b.y)) - margin);
-  const right = Math.min(found.pageW, Math.max(...found.boxes.map((b) => b.right)) + margin);
-  const bottom = Math.min(found.pageH, Math.max(...found.boxes.map((b) => b.bottom)) + margin);
-  return { x, y, width: right - x, height: bottom - y, scale: 1 };
 }
 
 // The document's scroll size, not <body>'s box: it holds content that overflows sideways and content

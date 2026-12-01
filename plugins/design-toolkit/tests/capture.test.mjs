@@ -12,6 +12,7 @@ import { launchBrowser } from '../skills/design-spec/scripts/lib/launch-browser.
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'design-spec');
 const CAPTURE = join(SKILL, 'scripts', 'capture.mjs');
 const NO_CHROME = findChrome() ? false : 'no Chrome, Edge, or Chromium installed';
+const ONE_PIXEL_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 const FIXTURE = `<!doctype html><html><head><style>
   body { margin: 0; background: #fff; }
@@ -368,6 +369,7 @@ test('the sheet template renders captured shots with no broken image or page err
   data.states = [{ screen: 'Box', items: [{ label: 'Default', source: 'Real server', ...pair }] }];
   data.zooms = [{ label: 'Box', lookFor: 'The box.', before: pair, after: pair }];
   data.interactive = data.interactive.map((item) => ({ ...item, background: pair }));
+  for (const clip of data.motion.flatMap((m) => [m.clip, m.closeUp?.clip]).filter(Boolean)) writeFileSync(join(dir, clip), ONE_PIXEL_GIF);
   fillTemplate(dir, 'sheet.html', 'sheet-data', data);
   const shots = capture(['--url', join(dir, 'sheet.html'), '--out', dir, '--name', 'sheet', '--viewport', 'desktop', '--viewport', '390x844']);
   for (const shot of shots) {
@@ -493,11 +495,11 @@ test('a summary over three lines is flagged on the card and the desktop-width sh
 });
 
 const sheetHeadings = (data) => inSheet(data, () => [...document.querySelectorAll('h2')].map((h) => h.textContent));
-const OPTIONAL = { colors: [], zooms: [], interactive: [], parity: [], options: [], removed: [], notInScope: [] };
+const OPTIONAL = { colors: [], zooms: [], motion: [], interactive: [], parity: [], options: [], removed: [], notInScope: [] };
 
 test('the sheet renders every section, each optional one only when it has entries, and checks only when ui-inspect ran', { skip: NO_CHROME }, async () => {
   const full = await sheetHeadings(sheetData());
-  assert.deepEqual(full, ['What Changed Since the Last Round', 'Colour Changes', 'Zoomed In', 'Before and After', 'Interactive States', 'Every State', 'Measured Checks', 'Removed as Impossible', 'Reference Product Parity', 'Options Considered', 'Interaction Notes', 'Not in This PR', 'Open Questions']);
+  assert.deepEqual(full, ['What Changed Since the Last Round', 'Colour Changes', 'Zoomed In', 'Before and After', 'Motion', 'Interactive States', 'Every State', 'Measured Checks', 'Removed as Impossible', 'Reference Product Parity', 'Options Considered', 'Interaction Notes', 'Not in This PR', 'Open Questions']);
   const lean = await sheetHeadings({ ...sheetData(), ...OPTIONAL, checks: null });
   assert.deepEqual(lean, ['What Changed Since the Last Round', 'Before and After', 'Every State', 'Interaction Notes', 'Open Questions']);
   const empty = await sheetHeadings({ ...sheetData(), ...OPTIONAL, checks: [] });
@@ -548,7 +550,7 @@ test('the colour table judges the after colour first, says when a row already pa
 test('zoom crops show every captured pixel, and context shots show half', { skip: NO_CHROME }, async () => {
   const dir = workdir();
   const pair = sampleShots(dir);
-  fillTemplate(dir, 'sheet.html', 'sheet-data', { ...sheetData(), zooms: [{ label: 'Box', lookFor: 'The box.', before: pair, after: pair }], beforeAfter: [{ label: 'Box', lookFor: 'The box.', before: pair, after: pair }], states: [], interactive: [] });
+  fillTemplate(dir, 'sheet.html', 'sheet-data', { ...sheetData(), zooms: [{ label: 'Box', lookFor: 'The box.', before: pair, after: pair }], beforeAfter: [{ label: 'Box', lookFor: 'The box.', before: pair, after: pair }], states: [], motion: [], interactive: [] });
   const browser = await launchBrowser({ warn: () => {} });
   try {
     const page = await browser.newPage({ width: 1280, height: 800 });

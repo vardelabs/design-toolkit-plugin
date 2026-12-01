@@ -1,6 +1,6 @@
 # Design Toolkit
 
-**Version:** 0.18.0 | **Status:** Beta | **Author:** Varde Labs
+**Version:** 0.19.1 | **Status:** Beta | **Author:** Varde Labs
 
 Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, and `design-system-doc` writes a repo's `DESIGN.md` from its real tokens.
 
@@ -35,6 +35,8 @@ See the repository README.
 ## Requirements
 
 `scripts/capture.mjs` and `ui-inspect`'s `scripts/inspect.mjs` need Node 22 or later and a Chromium-based browser. It uses `CHROME_PATH` when set, then an installed Chrome, Edge, or Chromium, then a Chromium that Playwright downloaded, from any of its cache folders (full build first, then the headless shell, newest first). It installs nothing. On a Linux host that blocks the Chromium sandbox, it retries once with `--no-sandbox`, as Playwright does there by default, and prints a note. If Chrome hangs at start, it kills that Chrome and retries once with a fresh profile.
+
+`design-spec`'s `scripts/capture-motion.mjs` uses the same browser and also needs ffmpeg with the libx264 encoder, from `FFMPEG_PATH` or the path. It fails with an install hint when ffmpeg is missing.
 
 `site-taste`'s `scripts/inspect.mjs` is upstream's and has none of these fallbacks. It uses `CHROME_PATH` or an installed Chrome, Edge, or Chromium. On a host with no installed browser, set `CHROME_PATH` to a Playwright Chromium. On a host that blocks the Chromium sandbox, point `CHROME_PATH` at a wrapper that adds `--no-sandbox`.
 

@@ -1,6 +1,6 @@
 ---
 name: design-spec
-description: Makes the review material for a UI change, the way a product design team would. A quick card (one composed image, inline in chat) for a small change, or a full sheet (a private claude.ai Artifact, republished to one URL each round) for a build with states the reviewer cannot reach in the dev preview. Starts from a state inventory checked against the code and the server contract, captures with a headless script at fixed viewports, 2x, in each colour mode the app ships, and checks the material before it goes out. Use when you are about to send screenshots of a UI change, when a reviewer asks to see a UI change or its states, when a PR changes what a screen looks like or does, or on "show me the UI", "send screenshots", "design review", "before and after". Do NOT use for marketing-page art direction or for a non-visual change.
+description: Makes the review material for a UI change, the way a product design team would. A quick card (one composed image, inline in chat) for a small change, or a full sheet (a private claude.ai Artifact, republished to one URL each round) for a build with states the reviewer cannot reach in the dev preview. Starts from a state inventory checked against the code and the server contract, captures with a headless script at fixed viewports, 2x, in each colour mode the app ships, records an animation or transition as a GIF and MP4, and checks the material before it goes out. Use when you are about to send screenshots of a UI change, when a reviewer asks to see a UI change or its states, when a PR changes what a screen looks like or does, or on "show me the UI", "send screenshots", "design review", "before and after". Do NOT use for marketing-page art direction or for a non-visual change.
 ---
 
 **Version:** 0.3.0 -- see git history for changes.
@@ -75,7 +75,7 @@ The capture rules:
 - **2x, with room around the content.** A shot keeps enough of the surrounding screen to show where the content sits: the controls beside it and the section it belongs to. It does not need the full window. The default `--margin` gives a `--selector` crop that room; raise it if the neighbours still do not show. Never upscale a shot.
 - **Element shots go through `capture.mjs`.** A browser tool's own element screenshot, such as Playwright's `locator.screenshot`, crops flush to the element with no margin. Do not use one for review material.
 - **Before comes from `main`.** Add a worktree of `origin/main`, run its dev server on another port, and capture it with the same arguments and `--name <screen>-before`.
-- **Animations are frozen** and reduced motion is on, so a shot never catches a transition halfway.
+- **Animations are frozen** and reduced motion is on, so a shot never catches a transition halfway. A state whose point is the motion itself goes through Capture Motion below.
 - **No focus ring a person never sees.** A state that a script opened (a dialog, a menu) keeps focus where the script put it, and the shot draws its ring. Pass `--blur`, unless the state you show is the focus state itself.
 - **Never send a stale frame.** If you must use the Claude desktop browser pane (for example, no cookies for a signed-in page), make the pane visible and take a fresh screenshot after it repaints. A hidden pane does not repaint, so a shot taken while it is hidden can show an old or blurred frame.
 - **Sandbox blocked.** On a Linux host that blocks unprivileged user namespaces (Ubuntu 23.10 and later), Chromium has no usable sandbox. `capture.mjs` then retries once with `--no-sandbox` and prints a note. Capture only pages you trust: your own dev server, `main`, and the templates.
@@ -84,6 +84,39 @@ The capture rules:
 - **`--selector` takes the first match.** A class that a parent row also carries matches the parent. Narrow it with `:has()` or a more specific path.
 - **An element inside its own scrolling pane, below the fold,** can crop to the wrong region. Use a taller `--viewport`, such as `1280x1600`.
 - **No browser at all.** If `capture.mjs` finds no browser, not even a Playwright Chromium, and the session has no browser pane, say so to the reviewer and stop. Do not send loose screenshots from another tool in place of the card or sheet.
+
+### Capture Motion
+
+Frozen shots stay the default. Record a clip only for a state whose point is the motion: an animation, a transition, a loader, a panel that opens. Use `scripts/capture-motion.mjs`. It needs the same browser as `capture.mjs`, plus ffmpeg (`FFMPEG_PATH`, else `ffmpeg` on the path), and fails when ffmpeg is missing.
+
+```bash
+node <skill>/scripts/capture-motion.mjs --url http://localhost:5173/check --out <scratch>/shots --name check-loader --selector '[data-testid=field-check]' --duration 1600 --close-up '.loader'
+```
+
+It steps the page through time, never in real time, so every frame lands at its exact moment and light and dark stay in step:
+
+- When the page has a `window.frame(ms)` hook, each frame calls it with the time in milliseconds. A canvas or script-driven animation needs this hook; add it in a fixture page that runs the product's own draw code.
+- Every CSS animation, CSS transition, and Web Animation is paused and set to the frame's time.
+- An animation that starts before the clock is paused at its start, so it plays from there. An animation that starts while `--wait-for` waits, or from a `--theme-toggle` click to the end of `--settle`, runs free; one still running after either is held from its start. One the hold paused before the wait stays paused, so a page whose first-paint animation mounts the `--wait-for` target times out. A CSS transition is the exception: it jumps to its end, so the clip never replays the theme change.
+- A clip fails when every theme's frames are all the same. A theme that is still on purpose records beside one that moves, and the output names it in `"stillThemes"`. A transition needs its trigger: `--click` clicks it, waits two frames for the app to update, and the clock then sets the transition back to its start.
+
+| Option | Default | Use |
+|---|---|---|
+| `--duration` | `2000` | Clip length in ms. The last frame falls one frame before it. For a loop, use exactly one cycle, so the GIF loops without a jump. For a transition, run past its end, so the last frames hold its end state. |
+| `--fps` | `25` | Frames per second. A GIF stores each delay in hundredths of a second, so 25 plays at true speed and 30 runs fast. |
+| `--click` | none | A selector clicked as the clock starts, to trigger a transition. Repeat for several, in order. |
+| `--selector`, `--margin` | whole viewport, `24` | Crop, as in `capture.mjs`. The crop holds the element's box at every frame of the clip, so a panel that opens and an element that slides in both fit. |
+| `--close-up` | none | One element, shot again at `--close-up-scale` device pixels per CSS pixel (default `8`) with `--close-up-margin` (default `8`). The CSS viewport stays the same, so the layout does not change. |
+| `--strip` | `5` | Key frames in each strip, from the first frame to the last. |
+| `--reduced-motion` | off | Asks for reduced motion. A page that stops moving is then recorded, not refused, and the output says `"moving": false`. |
+| `--viewport`, `--theme`, `--theme-toggle`, `--cookies`, `--wait-for`, `--settle` | as `capture.mjs` | One viewport per run. |
+| `--keep-frames` | off | Keep the frame PNGs under `<name>-frames/`. |
+
+It writes `<name>.gif` and `<name>.mp4`, with each colour mode the app ships side by side, light on the left, and `<name>-strip-<theme>.png`, the key frames left to right. `--close-up` adds the same set as `<name>-close`. Each frame is a fresh paint at 2x, and nothing is upscaled. It prints JSON with each file, the crop, `colorModes`, `brokenImages`, and `pageErrors`; treat any broken image or page error as a failed capture.
+
+- **Reduced motion is its own state.** When the app changes its motion under reduced motion, put that state in the inventory and record it with `--reduced-motion`. An app that stops the motion shows a still clip; say so in its look-for line.
+- **Before and after.** Record `main` with the same arguments and `--name <state>-before`.
+- **Keep clips small.** A clip is for one element or one panel. Crop tight with `--selector`, and keep it to one cycle. The sheet carries each GIF inline, inside its 12 MB bake limit.
 
 ## Never Open a Draft in the Preview Pane
 
@@ -118,12 +151,13 @@ Those belong in the PR body. The full sheet keeps its own section for impossible
 
 ## Step 3: Build the Quick Card
 
-The quick card is one image. Every state goes in it, each with a title and a look-for line, under the summary. Never send the shots as separate files.
+The quick card is one image. Every state goes in it, each with a title and a look-for line, under the summary. Never send the shots as separate files. The one exception is a motion clip: a still card cannot play it, so the card shows its key frames and the GIF goes out right after the card.
 
 1. Write the card data as `<scratch>/card.json`, beside `shots/`.
 2. Fill in `ref` (the PR), `status`, `title`, a plain `summary` of one to three sentences (see Write for a Designer), `viewport`, `source` (the before and after commits), `colorModes` (from the capture output), `beforeLabel` and `afterLabel` (the column names, such as `Before (main)` and `After (feat/attach)`), and `captured`. Then add the shots:
    - `screens`: one entry per changed screen, with `before` and `after` in each captured mode. Leave `before` out for a new screen.
    - `guides`: one entry per guide shot set, as `{ "label", "lookFor", "guide", "rows" }`. `guide` names what the blue line marks, such as "Middle of the zoom control (.file-zoom)"; the card draws it as a legend, since a label in the shot would cover the controls. `rows` stacks the shots in one column, in this order, each with its `label` and `src`: `Before (light)`, `After (light)`, then `Before (dark)` and `After (dark)` when the app ships dark. The eye then moves only down the line.
+   - `motion`: one entry per recorded clip, as `{ "label", "lookFor", "clip", "strips", "closeUp" }`. `clip` is the GIF, `strips` maps each captured mode to its strip PNG, and `closeUp` holds the close-up's `clip` and `strips` (leave it out when there is none). The card shows the strips and names the GIFs.
    - `states`: every other state from the inventory, as `{ "label", "lookFor", "light", "dark" }`. They render as a grid, `columns` across (default 2; use 3 for small crops, 1 for wide screens).
 
    Every screen and state has a `lookFor` line that names the element and the change, for example "The paperclip button left of Send, and the 1 badge on it after a file is added." Then run `fill.mjs` with `assets/card.html` to make `<scratch>/card.html`.
@@ -137,7 +171,7 @@ The quick card is one image. Every state goes in it, each with a title and a loo
 
    `--card` holds the card to a height a chat app can show inline: at most twice its width, and never over 3000 px. The 2400 px wide card stops at 3000 px. A taller card is refused, no file is written, and the material becomes the full sheet (Step 4). Never split a refused card into several images.
 
-4. Send `card-1300x900-light.png`, and only that file, inline (`SendUserFile` on the desktop, or an attachment in a chat channel). Pass no `display: "render"` to `SendUserFile`, since that opens a side pane the reviewer did not ask for. Never open the card image in a browser: a browser is for published sheets only. It is 2x: 2400 pixels wide. Then post it on the PR (Put the Spec on the PR).
+4. Send `card-1300x900-light.png`, and then each GIF a `motion` entry names, and nothing else, inline (`SendUserFile` on the desktop, or an attachment in a chat channel). Pass no `display: "render"` to `SendUserFile`, since that opens a side pane the reviewer did not ask for. Never open the card image in a browser: a browser is for published sheets only. It is 2x: 2400 pixels wide. Then post it on the PR (Put the Spec on the PR).
 
 ## Step 4: Build the Full Sheet
 
@@ -149,6 +183,7 @@ The quick card is one image. Every state goes in it, each with a title and a loo
    - `colors`: one row per changed colour per theme: `token`, `where` (the places it is used), `theme`, `surface` (what it sits on), `target` (the ratio it must meet: 4.5 for text, 3 for large text and icons, or the target the repo sets), and `before` and `after` (leave `before` out for a colour on a new element), each with a `text` colour, an opaque `ground` colour, and an optional see-through `tint` laid over the ground. The sheet computes every ratio from these values. Never type a ratio, and never read one off a screenshot. Leave it empty when no colour changed.
    - `zooms`: one entry per changed element: `label`, `lookFor`, and `before` and `after` crops in each captured mode. They show every captured pixel, so the change reads large. Guide shots go here too, with a `lookFor` that names what the blue line marks.
    - `beforeAfter`: each changed screen, before from `main` and after from the branch, each with a `lookFor` line. With zooms present, these are the context.
+   - `motion`: one entry per recorded clip, as `{ "label", "lookFor", "clip", "closeUp" }`, with `closeUp` as `{ "clip" }`. The sheet plays each GIF inline, with a line that says which side is light and which is dark.
    - `interactive`: one entry per element whose states need a pointer or the keyboard: hover, press, focus, a drag target, a menu that opens. See Interactive States below. Leave it empty for a change a screenshot shows in full.
    - `states`: every state from the inventory, by screen, with its `source` label.
    - `checks`: one entry per `ui-inspect --json` report, each with a `screen` label added (the screen and state it checked), and a `reason` on each finding you keep on purpose. Set it to `null` or `[]` if ui-inspect did not run, so the sheet claims no check.
@@ -214,7 +249,8 @@ Read `references/critique.md` and check the rendered card or sheet against it. J
 
 - Count the states in the inventory. Every one is in the material, or it was removed as impossible with its server citation.
 - Every image has a screen, state, and theme label.
-- A quick card is one image that holds every state. No state is sent as a separate file.
+- A quick card is one image that holds every state. No state is sent as a separate file, except the GIFs its motion entries name.
+- Every motion clip loops without a jump, both modes move in step, and its look-for line says what moves and how it ends.
 - Every before and after pair and every zoom says what to look for, naming the element and the change, and says so when a part is meant to stay the same.
 - Every changed colour is a row in `colors`, with its target.
 - Capture the filled sheet with `capture.mjs` and read its output: `pageErrors` must be empty. A sheet that throws stops rendering partway, and nothing else flags it.
@@ -230,6 +266,7 @@ Fix what fails, re-render, and check again. Then send it.
 A UI PR carries its design spec on the PR. Send the material where the reviewer reads it, and also post it as a PR comment, each round. Mention no one in the comment.
 
 - **Quick card.** `gh` cannot attach an image to a comment. Commit the card PNG to an orphan `design-specs` branch in the PR's repo, at `pr-<n>/card.png`, one folder per PR. That branch never merges. Embed the image by its commit-pinned blob URL, `https://github.com/<owner>/<repo>/blob/<sha>/pr-<n>/card.png?raw=true`, so a later round never changes an earlier comment. The image has the repo's access, so a private repo's card stays private. On a public repo, the branch and the comment publish the card to everyone, and a pinned commit stays reachable after a force-push. There, post the image only when every state in it uses a fixture. Otherwise post the comment without the image. Before you post, check that the file is at that commit: `gh api "repos/<owner>/<repo>/contents/pr-<n>/card.png?ref=<sha>"`.
+- **Motion.** Commit each GIF beside the card, at `pr-<n>/<name>.gif`, and embed it by its commit-pinned blob URL, under the card. On a public repo, commit and embed a clip only when every frame of it uses a fixture; otherwise leave it out of the comment. GitHub plays a GIF from that URL and not an MP4, so the MP4 is for a chat that plays video.
 - **Full sheet.** The comment links the sheet's Artifact URL, the same URL as in the PR body.
 
 The comment names the before and after commits and says when the data is made up.
@@ -239,6 +276,7 @@ The comment names the before and after commits and says when the data is made up
 | File | Purpose |
 |---|---|
 | `scripts/capture.mjs` | Headless capture: fixed viewports, 2x or 4x, the colour modes the app ships, crop, measured guide lines, broken-image and page-error report. |
+| `scripts/capture-motion.mjs` | Motion capture: steps a page through time, records each colour mode the app ships, and builds a GIF, an MP4, key-frame strips, and an optional close-up with ffmpeg. |
 | `scripts/fill.mjs` | Fills a template's JSON block from a data file through the shell, so no editor tool writes the `.html`. |
 | `scripts/bake-sheet.mjs` | Renders a filled sheet headless into static HTML with every shot inline and no script, and fails a sheet that is not self-contained. |
 | `scripts/lib/sheet-check.mjs` | The self-contained check `bake-sheet.mjs` runs: no relative image, lazy load, or script. |
