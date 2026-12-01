@@ -6,7 +6,7 @@
   It has no doctype, html, head, or body: the Artifact tool wraps the page in its own.
   Fill it with scripts/fill.mjs, never by writing this file with an editor tool: on the desktop app, writing
   an .html file opens it in the preview pane.
-  Leave "findings", "colors", "zooms", "beforeAfter", "interactive", "states", "interactions", "parity",
+  Leave "findings", "colors", "zooms", "beforeAfter", "motion", "interactive", "states", "interactions", "parity",
   "options", "removed", and "notInScope" as empty arrays when they do not
   apply: their sections then do not render. Contrast ratios are computed here from the hex values, so the
   data never carries a ratio typed by hand.
@@ -50,6 +50,14 @@
       "lookFor": "The 1 on the paperclip: darker grey in light, and no change in dark.",
       "before": { "light": "shots/badge-before-desktop-light.png", "dark": "shots/badge-before-desktop-dark.png" },
       "after": { "light": "shots/badge-after-desktop-light.png", "dark": "shots/badge-after-desktop-dark.png" }
+    }
+  ],
+  "motion": [
+    {
+      "label": "Upload progress ring",
+      "lookFor": "The ring fills once in about a second and stops at the badge, with no flicker at the end, in both themes.",
+      "clip": "shots/upload-ring.gif",
+      "closeUp": { "clip": "shots/upload-ring-close.gif" }
     }
   ],
   "interactive": [
@@ -237,7 +245,7 @@
   .footnote { font-size: 13px; color: var(--muted); margin-top: 24px; }
   .look { margin: 0 0 12px; max-width: 65ch; }
   .look b { color: var(--accent); }
-  .zoom + .zoom { margin-top: 28px; }
+  .zoom + .zoom, .motion + .motion { margin-top: 28px; }
   .zoom-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
   .table-scroll { overflow-x: auto; }
   .standin { font-size: 14px; color: var(--muted); margin: 0 0 14px; max-width: 70ch; }
@@ -497,6 +505,22 @@
     return section('Before and After', ...blocks);
   }
 
+  // A motion clip is one GIF with the colour modes side by side, in the order they were captured, so one
+  // playback compares them frame for frame. The close-up is the same clip of one element at a larger scale.
+  function motionSection() {
+    const names = THEMES.map((t) => (t === 'light' ? 'Light' : 'Dark'));
+    const order = names.length > 1 ? `${names[0]} on the left, ${names[1].toLowerCase()} on the right` : names[0];
+    const blocks = data.motion.map((m) => {
+      const wrap = el('div', 'motion');
+      wrap.append(el('h3', '', m.label));
+      if (m.lookFor) wrap.append(lookFor(m.lookFor));
+      wrap.append(el('div', 'colhead', order), shot(m.clip, `${m.label}, ${order}`));
+      if (m.closeUp) wrap.append(el('div', 'subhead', 'Close-Up'), shot(m.closeUp.clip, `${m.label}, close-up, ${order}`));
+      return wrap;
+    });
+    return section('Motion', ...blocks);
+  }
+
   // An interactive item is the real screen shot with the element rebuilt over it in HTML and CSS: live, so
   // the reviewer can hover and press it, then frozen once per state, so the states read side by side and a
   // headless capture can shoot them. Each item's CSS is nested under its own block so items cannot clash.
@@ -640,6 +664,7 @@
     if ((data.colors || []).length) sheet.append(colorsSection());
     if ((data.zooms || []).length) sheet.append(zoomsSection());
     if ((data.beforeAfter || []).length) sheet.append(beforeAfterSection());
+    if ((data.motion || []).length) sheet.append(motionSection());
     if ((data.interactive || []).length) sheet.append(interactiveSection());
     if ((data.states || []).length) sheet.append(statesSection());
     if ((data.checks || []).length) sheet.append(checksSection());

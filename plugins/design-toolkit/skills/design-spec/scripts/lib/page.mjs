@@ -63,17 +63,47 @@ function settleFrame(page) {
 }
 
 // `look` is how to reach a colour mode: the colour scheme to request, and whether to click the app's toggle.
+// A still shot freezes every animation and asks for reduced motion, so it never catches a transition
+// halfway. A motion capture (`opts.motion`) keeps both running, and asks for reduced motion only when that
+// is the state it records (`opts.reducedMotion`). `opts.initScript` runs in the page before its own scripts,
+// and `opts.onLoad` right after the load, before any wait.
 export async function preparePage(page, opts, look) {
+  const reduce = !opts.motion || opts.reducedMotion;
   await page.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: look.scheme }, { name: 'prefers-reduced-motion', value: 'reduce' }],
+    features: [{ name: 'prefers-color-scheme', value: look.scheme }, { name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }],
   });
   if (opts.cookies) await page.send('Network.setCookies', { cookies: opts.cookies });
+  if (opts.initScript) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: opts.initScript });
   await page.goto(opts.url, { settleMs: 0 });
-  await page.eval((css) => document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css })), FREEZE_CSS);
+  if (!opts.motion) {
+    await page.eval((css) => document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css })), FREEZE_CSS);
+  }
+  if (opts.onLoad) await opts.onLoad(page);
   if (opts.waitFor) await waitForSelector(page, opts.waitFor, '--wait-for');
   if (look.toggle) await clickToggles(page, opts.themeToggles);
   // Script-driven states leave focus where the script put it, drawing a ring a person never sees.
   if (opts.blur) await page.eval(() => document.activeElement && document.activeElement.blur());
   await sleep(opts.settleMs);
   await settleFrame(page);
+}
+
+// Several selectors crop to the union of their boxes, so a menu that overflows its dialog fits without a wide margin.
+export async function clipFor(page, selectors, margin) {
+  const found = await page.eval((list) => {
+    const doc = document.documentElement;
+    const boxes = list.map((s) => {
+      const el = document.querySelector(s);
+      if (!el) return { missing: s };
+      const r = el.getBoundingClientRect();
+      return { x: r.left + scrollX, y: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY };
+    });
+    return { boxes, pageW: doc.scrollWidth, pageH: doc.scrollHeight };
+  }, selectors);
+  const missing = found.boxes.find((b) => b.missing);
+  if (missing) throw new Error(`--selector "${missing.missing}" matched nothing`);
+  const x = Math.max(0, Math.min(...found.boxes.map((b) => b.x)) - margin);
+  const y = Math.max(0, Math.min(...found.boxes.map((b) => b.y)) - margin);
+  const right = Math.min(found.pageW, Math.max(...found.boxes.map((b) => b.right)) + margin);
+  const bottom = Math.min(found.pageH, Math.max(...found.boxes.map((b) => b.bottom)) + margin);
+  return { x, y, width: right - x, height: bottom - y, scale: 1 };
 }

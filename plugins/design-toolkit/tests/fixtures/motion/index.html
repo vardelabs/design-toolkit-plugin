@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion Fixture</title>
+<style>
+  :root { --ground: #f6f4ef; --ink: #22201c; --dot: #d08a1c; --panel: #ffffff; --line: #e4e0d6; }
+  @media (prefers-color-scheme: dark) { :root { --ground: #17161a; --ink: #eceae4; --dot: #f0a63a; --panel: #222126; --line: #34323a; } }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  .panel { position: absolute; left: 40px; top: 40px; width: 280px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: center; gap: 14px; }
+  .loader { position: relative; width: 36px; height: 36px; animation: turn 1.6s linear infinite; }
+  .loader i { position: absolute; left: 15px; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); transform-origin: 3px 18px; }
+  .loader i:nth-child(1) { transform: rotate(0deg); opacity: 1; }
+  .loader i:nth-child(2) { transform: rotate(45deg); opacity: 0.85; }
+  .loader i:nth-child(3) { transform: rotate(90deg); opacity: 0.7; }
+  .loader i:nth-child(4) { transform: rotate(135deg); opacity: 0.58; }
+  .loader i:nth-child(5) { transform: rotate(180deg); opacity: 0.46; }
+  .loader i:nth-child(6) { transform: rotate(225deg); opacity: 0.36; }
+  .loader i:nth-child(7) { transform: rotate(270deg); opacity: 0.27; }
+  .loader i:nth-child(8) { transform: rotate(315deg); opacity: 0.2; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .loader { animation: none; } }
+  .drawer { position: absolute; left: 40px; top: 150px; width: 280px; height: 0; overflow: hidden; background: var(--panel); border-radius: 14px; transition: height 400ms ease-out; }
+  .drawer.open { height: 120px; }
+</style>
+</head>
+<body>
+  <div class="panel"><div class="loader" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Checking the fields</span></div>
+  <button id="open" onclick="document.querySelector('.drawer').classList.add('open')" style="position:absolute;left:340px;top:60px">Show details</button>
+  <div class="drawer"></div>
+</body>
+</html>

@@ -15,7 +15,15 @@ import { sheetProblems } from '../skills/design-spec/scripts/lib/sheet-check.mjs
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'design-spec');
 const NO_BROWSER = findChrome() || findPlaywrightChromium() ? false : 'no Chrome or Playwright Chromium installed';
+const ONE_PIXEL_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const ONE_PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+
+// The template's sample data names its shots, and the bake reads each one from disk.
+function writeSampleShots(dir, data, png = ONE_PIXEL_PNG) {
+  const shots = new Set(JSON.stringify(data).match(/shots\/[\w-]+\.(png|gif)/g));
+  for (const shot of shots) writeFileSync(join(dir, shot), shot.endsWith('.gif') ? ONE_PIXEL_GIF : png);
+  return shots;
+}
 
 test('a relative, root-relative, or file src fails the check', () => {
   for (const src of ['shots/a.png', '/shots/a.png', 'file:///tmp/a.png', '']) {
@@ -88,13 +96,13 @@ test('a baked sheet carries every shot inline, with no script and no lazy load',
   mkdirSync(join(dir, 'shots'));
   const template = readFileSync(join(SKILL, 'assets', 'sheet.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="sheet-data">([\s\S]*?)<\/script>/.exec(template)[1]);
-  const shots = new Set(JSON.stringify(data).match(/shots\/[\w-]+\.png/g));
-  for (const shot of shots) writeFileSync(join(dir, shot), ONE_PIXEL_PNG);
+  const shots = writeSampleShots(dir, data);
   writeFileSync(join(dir, 'sheet.html'), fill(template, { ...data, captured: '2099-01-01 00:00' }));
   const html = await bake(join(dir, 'sheet.html'), null);
   assert.deepEqual(sheetProblems(html), []);
   assert.equal(html.match(/<img\b/g).length >= shots.size, true);
   assert.doesNotMatch(html, /2099-01-01/);
+  assert.match(html, /src="data:image\/gif;base64,/);
 });
 
 test('a sheet with no shots is dated by the bake time', () => {
@@ -144,7 +152,7 @@ async function bakeTemplate(png = ONE_PIXEL_PNG) {
   mkdirSync(join(dir, 'shots'));
   const template = readFileSync(join(SKILL, 'assets', 'sheet.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="sheet-data">([\s\S]*?)<\/script>/.exec(template)[1]);
-  for (const shot of new Set(JSON.stringify(data).match(/shots\/[\w-]+\.png/g))) writeFileSync(join(dir, shot), png);
+  writeSampleShots(dir, data, png);
   writeFileSync(join(dir, 'sheet.html'), fill(template, data));
   const out = join(dir, 'sheet-baked.html');
   writeFileSync(out, await bake(join(dir, 'sheet.html'), null));
