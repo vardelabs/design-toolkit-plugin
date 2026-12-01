@@ -14,9 +14,9 @@ import { sheetProblems } from './lib/sheet-check.mjs';
 // several places.
 export const PAGE_LIMIT_BYTES = 12 * 1024 * 1024;
 const BLOCK = /<script type="application\/json" id="sheet-data">([\s\S]*?)<\/script>/;
-const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 // The skill puts every shot under shots/, so prose that names an image file is not read from disk.
-const SHOT_PATH = /^shots\/\S+\.(png|jpe?g|webp)$/i;
+const SHOT_PATH = /^shots\/\S+\.(png|jpe?g|webp|gif)$/i;
 
 export function shotPaths(value, found = new Set()) {
   if (typeof value === 'string' && SHOT_PATH.test(value)) found.add(value);
