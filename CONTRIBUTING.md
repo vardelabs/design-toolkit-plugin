@@ -14,7 +14,7 @@ Pull requests are welcome: bug fixes, new checks, clearer skill text, better tes
 
 ## Style
 
-- Match the code around your change. The scripts use only Node's standard library, with no npm install, so keep it that way.
+- Match the code around your change. Our own scripts use only Node's standard library, with no npm install, so keep it that way. The one exception is vendored: `skills/draw-icons/scripts/sheet.mjs` installs `@resvg/resvg-js` and `sharp` from its own lockfile.
 - Write comments that say why, not what.
 - A test should fail when the behaviour it covers breaks.
 - Keep skill text in plain, short sentences.
