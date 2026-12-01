@@ -1,0 +1,7 @@
+repo: https://github.com/ronykax/skills
+sha: 7150588e31db913586bfe5a6ff4b8af09f2f027e
+date: 2026-12-01
+license: Apache-2.0
+files: skills/draw-icons/SKILL.md, skills/draw-icons/references/styles.md, skills/draw-icons/scripts/sheet.mjs, skills/draw-icons/scripts/package.json, skills/draw-icons/scripts/package-lock.json -> same paths under skills/draw-icons/ (byte-identical except SKILL.md), LICENSE -> LICENSE
+changed: SKILL.md frontmatter description only: a closing sentence that routes icon alignment checks to ui-inspect, review material to design-spec, and leaves brand logos out
+left out: skills/shadcn-theme, the create-content skill named in the upstream README, README.md, FUNDING.yml, .github/

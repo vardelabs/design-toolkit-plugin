@@ -15,3 +15,11 @@ Impeccable's `ios.md` and `android.md`, copied into `skills/design-audit/referen
 **Original work:** https://github.com/ehmo/platform-design-skills
 **License:** MIT
 **Author:** ehmo
+
+## draw-icons
+
+`skills/draw-icons` is vendored from ronykax's `skills` repo: `SKILL.md`, `references/styles.md`, and `scripts/` (`sheet.mjs` and its npm manifest and lockfile), byte-identical except a sentence added to the `SKILL.md` frontmatter description.
+
+**Original work:** https://github.com/ronykax/skills
+**License:** Apache License 2.0, in `skills/draw-icons/LICENSE`
+**What changed:** `skills/draw-icons/UPSTREAM`

@@ -45,12 +45,14 @@ function isExecutable(path) {
 }
 
 // Across every root: full Chromium before the headless shell, then the newest revision first.
-function rankBuilds(roots) {
+// macOS flips that order: the full build is an .app bundle, and macOS shows a Dock icon for it on each launch, even headless.
+function rankBuilds(roots, platform) {
+  const shellFirst = platform === 'darwin';
   return roots
     .flatMap((root) => listDirs(root).map((name) => ({ root, match: BUILD_DIR.exec(name) })))
     .filter(({ match }) => match)
     .map(({ root, match: [name, kind, rev] }) => ({ dir: join(root, name), shell: kind !== 'chromium', rev: Number(rev) }))
-    .sort((a, b) => a.shell - b.shell || b.rev - a.rev);
+    .sort((a, b) => (shellFirst ? b.shell - a.shell : a.shell - b.shell) || b.rev - a.rev);
 }
 
 function executableIn(buildDir) {
@@ -61,8 +63,8 @@ function executableIn(buildDir) {
   return null;
 }
 
-export function findPlaywrightChromium(roots = playwrightRoots()) {
-  for (const build of rankBuilds(roots)) {
+export function findPlaywrightChromium(roots = playwrightRoots(), platform = process.platform) {
+  for (const build of rankBuilds(roots, platform)) {
     const exe = executableIn(build.dir);
     if (exe) return exe;
   }

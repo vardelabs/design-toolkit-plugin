@@ -57,16 +57,67 @@ function tagged(opts) {
   return { ...opts, extraArgs: [...(opts.extraArgs ?? []), launchTag()] };
 }
 
-// cdp.mjs rejects a stalled start without killing the Chrome it spawned, so the retry kills the child that carries this attempt's tag.
-async function launchRetryingStall(launch, opts, { warn, children, kill }) {
-  const first = tagged(opts);
+const FATAL_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+// Runs cleanup when the script exits or takes a fatal signal, then lets the signal end the script. SIGKILL cannot be caught.
+export function onFatalExit(cleanup, host = process) {
+  const onSignal = (signal) => {
+    detach();
+    cleanup();
+    host.kill(host.pid, signal);
+  };
+  function detach() {
+    host.removeListener('exit', cleanup);
+    for (const signal of FATAL_SIGNALS) host.removeListener(signal, onSignal);
+  }
+  host.on('exit', cleanup);
+  for (const signal of FATAL_SIGNALS) host.on(signal, onSignal);
+  return detach;
+}
+
+// Chrome outlives a script that ends before browser.close() finishes, and is left with no parent.
+export function closeOnExit(browser, host = process) {
+  if (!browser?.proc) return browser;
+  const detach = onFatalExit(() => {
+    try {
+      browser.proc.kill('SIGKILL');
+    } catch {}
+  }, host);
+  const close = browser.close.bind(browser);
+  browser.close = async () => {
+    try {
+      return await close();
+    } finally {
+      detach();
+    }
+  };
+  return browser;
+}
+
+// cdp.mjs never kills the Chrome it spawned when a launch fails, so a failed or interrupted attempt kills the child that carries its tag.
+async function launchGuarded(launch, opts, { children, kill, host }) {
+  const attempt = tagged(opts);
+  const reap = () => {
+    for (const pid of children(attempt.extraArgs.at(-1))) kill(pid);
+  };
+  const detach = onFatalExit(reap, host);
   try {
-    return await launch(first);
+    return closeOnExit(await launch(attempt), host);
+  } catch (err) {
+    reap();
+    throw err;
+  } finally {
+    detach();
+  }
+}
+
+async function launchRetryingStall(launch, opts, { warn, ...deps }) {
+  try {
+    return await launchGuarded(launch, opts, deps);
   } catch (err) {
     if (!STALLED.test(err.message)) throw err;
-    for (const pid of children(first.extraArgs.at(-1))) kill(pid);
     warn('capture: Chrome did not start, so the capture tries once more with a fresh profile.');
-    return launch(tagged(opts));
+    return launchGuarded(launch, opts, deps);
   }
 }
 
@@ -76,8 +127,9 @@ export async function launchBrowser({
   restricted = hostRestrictsUserNamespaces,
   children = childPids,
   kill = killQuietly,
+  host = process,
 } = {}) {
-  const attempt = (opts) => launchRetryingStall(launch, opts, { warn, children, kill });
+  const attempt = (opts) => launchRetryingStall(launch, opts, { warn, children, kill, host });
   try {
     return await attempt({});
   } catch (err) {
