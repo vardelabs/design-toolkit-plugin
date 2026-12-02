@@ -1,6 +1,6 @@
 # Design Toolkit
 
-**Version:** 0.20.1 | **Status:** Beta | **Author:** Varde Labs
+**Version:** 0.20.2 | **Status:** Beta | **Author:** Varde Labs
 
 Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, `design-system-doc` writes a repo's `DESIGN.md` from its real tokens, and `draw-icons` draws custom SVG icon sets fitted to a product.
 
@@ -36,7 +36,7 @@ See the repository README.
 
 ## Requirements
 
-`scripts/capture.mjs` and `ui-inspect`'s `scripts/inspect.mjs` need Node 22 or later and a Chromium-based browser. It uses `CHROME_PATH` when set, then an installed Chrome, Edge, or Chromium, then a Chromium that Playwright downloaded, from any of its cache folders (full build first, then the headless shell, newest first; on macOS the headless shell comes first, because the full build shows a Dock icon on each launch). It installs nothing. If the script ends before it closes Chrome, on exit or on SIGINT, SIGTERM, or SIGHUP, it kills that Chrome. On a Linux host that blocks the Chromium sandbox, it retries once with `--no-sandbox`, as Playwright does there by default, and prints a note. If Chrome hangs at start, it kills that Chrome and retries once with a fresh profile.
+`scripts/capture.mjs` and `ui-inspect`'s `scripts/inspect.mjs` need Node 22 or later and a Chromium-based browser. It uses `CHROME_PATH` when set, then an installed Chrome, Edge, or Chromium, then a Chromium that Playwright downloaded, from any of its cache folders (full build first, then the headless shell, newest first; on macOS the headless shell comes first, because the full build shows a Dock icon on each launch). On macOS a `CHROME_PATH` that points at the Chrome for Testing app moves to the headless shell when one is installed, for the same reason. It installs nothing. If the script ends before it closes Chrome, on exit or on SIGINT, SIGTERM, or SIGHUP, it kills that Chrome. On a Linux host that blocks the Chromium sandbox, it retries once with `--no-sandbox`, as Playwright does there by default, and prints a note. If Chrome hangs at start, it kills that Chrome and retries once with a fresh profile.
 
 `design-spec`'s `scripts/capture-motion.mjs` uses the same browser and also needs ffmpeg with the libx264 encoder, from `FFMPEG_PATH` or the path. It fails with an install hint when ffmpeg is missing.
 

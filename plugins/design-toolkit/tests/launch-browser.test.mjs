@@ -100,6 +100,39 @@ test('points CHROME_PATH at the bundled Chromium only when no browser is install
   assert.equal(env.CHROME_PATH, '/cache/chrome');
 });
 
+const CFT = '/cache/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const SHELL = '/cache/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell';
+
+test('on macOS moves a CHROME_PATH aimed at the Chrome for Testing app to the headless shell', () => {
+  const env = { CHROME_PATH: CFT };
+  useBundledChromiumIfNeeded(env, () => CFT, () => SHELL, 'darwin');
+  assert.equal(env.CHROME_PATH, SHELL);
+});
+
+test('on macOS moves a PUPPETEER_EXECUTABLE_PATH aimed at the Chrome for Testing app to the headless shell', () => {
+  const env = { PUPPETEER_EXECUTABLE_PATH: CFT };
+  useBundledChromiumIfNeeded(env, () => CFT, () => SHELL, 'darwin');
+  assert.equal(env.CHROME_PATH, SHELL);
+});
+
+test('keeps a CHROME_PATH aimed at the Chrome for Testing app when no headless shell is installed', () => {
+  const env = { CHROME_PATH: CFT };
+  useBundledChromiumIfNeeded(env, () => CFT, () => CFT, 'darwin');
+  assert.equal(env.CHROME_PATH, CFT);
+});
+
+test('keeps a CHROME_PATH aimed at the Chrome for Testing app off macOS', () => {
+  const env = { CHROME_PATH: CFT };
+  useBundledChromiumIfNeeded(env, () => CFT, () => SHELL, 'linux');
+  assert.equal(env.CHROME_PATH, CFT);
+});
+
+test('keeps any other CHROME_PATH on macOS', () => {
+  const env = { CHROME_PATH: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' };
+  useBundledChromiumIfNeeded(env, () => env.CHROME_PATH, () => SHELL, 'darwin');
+  assert.equal(env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
+});
+
 test('retries a bare early exit on a host that restricts user namespaces, since the FATAL line can fall out of the stderr tail', async () => {
   const bareExit = new Error('Chrome exited early, code null\n#12 0x55d0c1a2b3c4 (/cache/chrome+0x9b2b3c4)');
   const restrictedHost = recorder([bareExit, 'browser']);
