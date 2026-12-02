@@ -9,8 +9,19 @@ const USERNS_RESTRICTION = '/proc/sys/kernel/apparmor_restrict_unprivileged_user
 // Under load a headless Chrome now and then never prints its DevTools line; a fresh launch starts within a few seconds.
 const STALLED = /did not start within/;
 
+const CHROME_FOR_TESTING_APP = /\/Google Chrome for Testing\.app\//;
+const HEADLESS_SHELL = /\/chrome-headless-shell$/;
+
 // cdp.mjs stays byte-identical to upstream, so the Playwright fallback reaches it through CHROME_PATH.
-export function useBundledChromiumIfNeeded(env = process.env, findInstalled = findChrome, findBundled = findPlaywrightChromium) {
+// On macOS the Chrome for Testing app shows a Dock icon and a menu bar item on each launch, even headless, so a
+// CHROME_PATH aimed at it moves to Playwright's headless shell when one is installed.
+export function useBundledChromiumIfNeeded(env = process.env, findInstalled = findChrome, findBundled = findPlaywrightChromium, platform = process.platform) {
+  const explicit = env.CHROME_PATH || env.PUPPETEER_EXECUTABLE_PATH;
+  if (platform === 'darwin' && CHROME_FOR_TESTING_APP.test(explicit ?? '')) {
+    const bundled = findBundled();
+    if (HEADLESS_SHELL.test(bundled ?? '')) env.CHROME_PATH = bundled;
+    return;
+  }
   if (findInstalled()) return;
   const bundled = findBundled();
   if (bundled) env.CHROME_PATH = bundled;
