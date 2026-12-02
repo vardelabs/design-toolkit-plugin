@@ -18,9 +18,11 @@ const HEADLESS_SHELL = /\/chrome-headless-shell$/;
 export function useBundledChromiumIfNeeded(env = process.env, findInstalled = findChrome, findBundled = findPlaywrightChromium, platform = process.platform) {
   const explicit = env.CHROME_PATH || env.PUPPETEER_EXECUTABLE_PATH;
   if (platform === 'darwin' && CHROME_FOR_TESTING_APP.test(explicit ?? '')) {
-    const bundled = findBundled();
-    if (HEADLESS_SHELL.test(bundled ?? '')) env.CHROME_PATH = bundled;
-    return;
+    const shell = findBundled();
+    if (HEADLESS_SHELL.test(shell ?? '')) {
+      env.CHROME_PATH = shell;
+      return;
+    }
   }
   if (findInstalled()) return;
   const bundled = findBundled();
