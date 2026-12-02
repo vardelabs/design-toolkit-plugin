@@ -121,6 +121,12 @@ test('keeps a CHROME_PATH aimed at the Chrome for Testing app when no headless s
   assert.equal(env.CHROME_PATH, CFT);
 });
 
+test('on macOS falls back to the cached full build when a Chrome for Testing CHROME_PATH is gone and no shell is installed', () => {
+  const env = { CHROME_PATH: '/gone/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' };
+  useBundledChromiumIfNeeded(env, () => null, () => CFT, 'darwin');
+  assert.equal(env.CHROME_PATH, CFT);
+});
+
 test('keeps a CHROME_PATH aimed at the Chrome for Testing app off macOS', () => {
   const env = { CHROME_PATH: CFT };
   useBundledChromiumIfNeeded(env, () => CFT, () => SHELL, 'linux');
