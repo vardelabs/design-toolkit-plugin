@@ -307,6 +307,14 @@ These hold on every build, whatever the direction. `inspect.mjs` measures them.
 | **No styled accent word** in a headline (italic, serif, coloured, underlined). | One face, one colour. The words carry the emphasis. |
 | **Two typefaces at most,** usually one. | The dealt type system. |
 
+`inspect.mjs` does not measure these three. Judge them in the critique, from the shots:
+
+| Rule | Instead |
+| --- | --- |
+| **No status badges on states that never change.** No Live, Active, Verified or Synced pill, and no pulsing dot, on something that is always so. | A badge only for an exceptional or in-flight state: an error, a lost connection, a sync with items left. Motion only while work is in flight. |
+| **No card inside a card,** and no pill tab sticking out of a card's top edge. | Space, a divider of tone, and type scale. Make the main thing large and the details compact. |
+| **No "tasteful" default either.** A cream ground with an editorial serif, often beside mono, and terracotta, clay or sage accents is the look a generator picks when told to avoid violet. | The dealt palette and type, matched to the subject. |
+
 Three places keep their own conventions and are left alone by the inspector: real code in
 `<pre>`/`<code>` (monospace is correct there), real tables and form fields (they may have lines), and
 a real interface fragment whose root carries the attribute `data-ui` (the product's own borders and

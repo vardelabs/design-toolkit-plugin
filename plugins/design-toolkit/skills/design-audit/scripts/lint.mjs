@@ -5,13 +5,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { RULES } from './lib/lint-rules.mjs';
+import { RULES, SCAN_RULES } from './lib/lint-rules.mjs';
 
 const EXT = new Set(['.html', '.htm', '.css', '.scss', '.less', '.js', '.jsx', '.ts', '.tsx', '.vue', '.svelte', '.astro', '.mdx']);
 const SKIP = new Set(['node_modules', '.git', '.next', '.nuxt', '.svelte-kit', 'dist', 'build', 'out', '.vercel', 'coverage', '.turbo', 'vendor']);
 const MAX_BYTES = 4_000_000;
 const TABLE_OR_FIELD = /(^|[\s,>+~(])(table|thead|tbody|tfoot|tr|td|th|input|textarea|select|fieldset)\b/i;
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|import |@import|<!--)/;
+const COMMENT_ONLY = /^\s*(\/\/|\/\*|\*|<!--)/;
 
 // A root is named by its folder (src), unless two roots share that name; then by its path from the cwd.
 function rootLabels(roots) {
@@ -63,13 +64,37 @@ const SCRIPT = new Set(['.js', '.jsx', '.ts', '.tsx']);
 const COPY_RULES = new Set(['copy', 'theater-slop-phrase']);
 const shownText = (line) => [...line.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1|>([^<>{}]+)</g)].map((m) => m[2] ?? m[3]).join(' ');
 
+function lineFindings(ctx, rules, script) {
+  const findings = [];
+  for (const rule of rules) {
+    if (exempt(rule, ctx) || rule.unless?.test(ctx.line) || rule.unlessAbove?.test(ctx.above)) continue;
+    const m = (script && COPY_RULES.has(rule.id) ? shownText(ctx.line) : ctx.line).match(rule.re);
+    if (m) findings.push({ level: rule.level, id: rule.id, area: rule.area, match: m[0].trim().slice(0, 70), message: rule.message });
+  }
+  return findings;
+}
+
+function recordFirstHits(line, where, scanRules, hits) {
+  for (const rule of scanRules) {
+    for (const [part, find] of Object.entries(rule.parts)) {
+      const key = `${rule.id}/${part}`;
+      const match = hits.has(key) ? null : find(line);
+      if (match) hits.set(key, { ...where, match });
+    }
+  }
+}
+
 // Paths read from the folder that was scanned (src/app.css), whatever directory the audit ran from.
-function scanFile({ path, root, label }, rules) {
+function scanFile({ path, root, label }, rules, scanRules, hits) {
   const file = (path === root ? basename(path) : join(label, relative(root, path))).split('\\').join('/');
   const script = SCRIPT.has(extname(path));
   const findings = [];
   let inCode = false, selector = '', pending = '';
+  const above = [];
   readFileSync(path, 'utf8').split(/\r?\n/).forEach((line, i) => {
+    const linesAbove = above.join('\n');
+    above.push(line);
+    if (above.length > 2) above.shift();
     if (line.includes('{')) { selector = pending + line.slice(0, line.indexOf('{')); pending = ''; }
     else if (!line.includes('}')) pending = `${pending} ${line}`.slice(-300);
     const inUi = /data-ui/.test(selector) || /data-ui/.test(line);
@@ -79,20 +104,28 @@ function scanFile({ path, root, label }, rules) {
     if (/<\/(pre|code)>/i.test(line)) inCode = false;
     // Minified or data lines say nothing about a design choice; a marked line was kept on purpose.
     if (line.length > 2000 || /design-audit-ignore|taste-skill-ignore/.test(line)) return;
-    const ctx = { line, selector, inUi, codeLine };
-    for (const rule of rules) {
-      if (exempt(rule, ctx)) continue;
-      const m = (script && COPY_RULES.has(rule.id) ? shownText(line) : line).match(rule.re);
-      if (m) findings.push({ level: rule.level, id: rule.id, area: rule.area, file, line: i + 1, match: m[0].trim().slice(0, 70), message: rule.message });
-    }
+    const ctx = { line, above: linesAbove, selector, inUi, codeLine };
+    for (const f of lineFindings(ctx, rules, script)) findings.push({ ...f, file, line: i + 1 });
+    if (!codeLine && !COMMENT_ONLY.test(line)) recordFirstHits(line, { file, line: i + 1 }, scanRules, hits);
   });
   return findings;
 }
 
+function scanFindings(scanRules, hits) {
+  return scanRules.flatMap((rule) => {
+    const parts = Object.keys(rule.parts).map((part) => hits.get(`${rule.id}/${part}`));
+    if (!parts.every(Boolean)) return [];
+    return parts.map(({ file, line, match }) => ({ level: rule.level, id: rule.id, area: rule.area, file, line, match, message: rule.message }));
+  });
+}
+
 export function lint(roots, { mode = 'app' } = {}) {
   const rules = RULES.filter((r) => r.modes.includes(mode));
+  const scanRules = SCAN_RULES.filter((r) => r.modes.includes(mode));
   const { files, skipped } = sourceFiles(roots);
-  return { mode, files: files.length, skipped: skipped.map((f) => f.path), findings: files.flatMap((f) => scanFile(f, rules)) };
+  const hits = new Map();
+  const findings = files.flatMap((f) => scanFile(f, rules, scanRules, hits));
+  return { mode, files: files.length, skipped: skipped.map((f) => f.path), findings: [...findings, ...scanFindings(scanRules, hits)] };
 }
 
 function main(argv) {
