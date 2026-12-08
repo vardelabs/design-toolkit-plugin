@@ -1,12 +1,12 @@
 # Tells the Linter Finds
 
-Adapted from taste-skill's dated registry of generated-page tells and its redesign audit (MIT, see `../scripts/lib/LICENSE` and `UPSTREAM`). The rules from `side-tab` down are ported from Impeccable's detector (Apache-2.0, see `impeccable/`).
+Adapted from taste-skill's dated registry of generated-page tells and its redesign audit (MIT, see `../scripts/lib/LICENSE` and `UPSTREAM`). The rules from `side-tab` to `theater-slop-phrase` are ported from Impeccable's detector (Apache-2.0, see `impeccable/`).
 
 A tell is a device that makes a page read as generated. Most began as good ideas on good sites. They became tells by being produced by default, everywhere, without a reason. So a finding names the pattern and a procedure, never a replacement font, colour, or component: every published "use this instead" list has become the next wave of tells.
 
 ## Modes
 
-- **`app`** (default) is for application screens. An app may carry borders, shadows on overlays, mono type for data, and whatever palette its brand chose, so those marketing rules are off.
+- **`app`** (default) is for application screens. An app may carry borders, shadows on overlays, mono type for data, and whatever palette its brand chose, so those marketing rules are off. Two palettes are still flagged here, because a generator picks them by default: `purple`, and `tasteful-ai-look`.
 - **`site`** is for marketing pages and adds the house rules: no hairlines, outlined boxes, resting shadows, index numbering, eyebrows, mono labels, gradient fills, or default typefaces.
 
 Mark a line kept on purpose with a `design-audit-ignore` comment. In `.js`, `.jsx`, `.ts`, and `.tsx` files, the `copy` rule reads only string literals and JSX text, so an identifier such as `robust` is not copy. A gradient on a loading label (a selector naming shimmer, skeleton, loading, thinking, or pending) is a progress signal, not a tell, and is not flagged.
@@ -54,8 +54,13 @@ Mark a line kept on purpose with a `design-audit-ignore` comment. In `.js`, `.js
 | `organic-clip-path` | WARN | app, site | imagery | A clip-path that draws a blob, torn edge, or silhouette. Use a real image or a plain shape. |
 | `hard-offset-shadow` | WARN | app | detail | A hard offset shadow with no blur. Keep it only if the design means a neobrutalist look. |
 | `theater-slop-phrase` | WARN | app, site | idea | Calling something "theater". Say plainly what it does or does not do. |
+| `fake-telemetry` | WARN | app, site | detail | A status badge with fixed text on a state that never changes. Show a badge only for an exceptional or in-flight state. |
+| `card-inception` | WARN | app, site | composition | A card inside a card, or a pill tab on a card edge. Separate with space and type scale. |
+| `tasteful-ai-look` | WARN | app, site | colour | Cream ground, editorial serif, and an earthy accent together: the default "tasteful" generated look. Pick the palette and type from the product, not the trend. |
 
 Impeccable checks these in a rendered page; here they read one source line, so each is a WARN to confirm in the shots. `dark-glow`, `radial-halo`, `repeating-stripes-gradient`, and `hard-offset-shadow` run in app mode only, because site mode already bans every shadow and gradient. `radial-halo` also covers Impeccable's `radial-spotlight-glow`: a source line cannot tell an accent wash from any other coloured one. The `theater-slop-phrase` rule reads copy as `copy` does: strings and JSX text in script, and never a comment.
+
+The last three rules take their ideas from birep's gist "LLM UI Smells" (see `../../../NOTICE.md`). A source line cannot show whether a state ever changes, so `fake-telemetry`, and `bounce` on a pulse or ping, stay quiet on an element rendered under a condition (`&&`, a ternary, `v-if`, `{#if}`, `*ngIf`, `x-show`) on its own line, or in a block that one of the two lines above opens. A condition that closes on a line above governs nothing below it. `fake-telemetry` also skips a button, link, option or tab, where "Active" is a filter, and a table cell, where a status column is data. `card-inception` reads a card or tile selector nested in another (a sibling `+` or `~` is not nesting), and a Tailwind pill pinned above a card's top edge from the left; a count badge at the top right stays quiet. `tasteful-ai-look` reports once per scan, at the first cream ground, editorial serif, and terracotta, clay or sage accent it finds, and only when all three are present; it reads colours by hue and lightness, and skips comment lines and code samples in `<pre>` or `<code>`. Point `--src` at one app's source: across a monorepo the three parts can come from different sites. In site mode it fires beside `claude-palette` and `default-font` when those match too.
 
 ## What a Render Shows Instead
 
@@ -68,4 +73,7 @@ Some tells only a person sees in the shots. Check these during the critique (des
 - The same layout family in every section.
 - One medium border radius on everything.
 - Invented social proof: logo rows, star ratings, "10,000+ teams".
+- A status badge or pulsing dot on a state that is always true: Active on a signed-in profile, Verified on the product's own logo, Live on a static page.
+- A card inside a card, or a pill tab sticking out of a card's top edge.
+- A cream ground with an editorial serif and terracotta or sage accents, when nothing about the product asks for it.
 - In an app: no empty, loading, or error state; no sign of the current page in navigation; a focus ring missing or never styled.

@@ -51,7 +51,7 @@ const setRootAttributes = (svg, attributes) =>
   svg.replace(ROOT_TAG, (tag) => {
     let result = tag;
     for (const [name, value] of Object.entries(attributes)) {
-      const pattern = new RegExp(`\\s${name}="[^"]*"`, "u");
+      const pattern = new RegExp(`\\s${name}=(?:"[^"]*"|'[^']*')`, "u");
       const attribute = ` ${name}="${value}"`;
       result = pattern.test(result)
         ? result.replace(pattern, attribute)

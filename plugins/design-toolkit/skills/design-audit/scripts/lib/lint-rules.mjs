@@ -1,7 +1,8 @@
 // Adapted from taste-skill scripts/lint.mjs (MIT, see LICENSE and UPSTREAM), and below it from Impeccable's detector
 // rules (Apache-2.0, see ../../references/impeccable/). Each rule names the modes it
 // runs in: "site" holds the marketing house rules, "app" the tells that hold on an application screen too.
-// An app is allowed borders, shadows on overlays, mono for data, and whatever palette its brand chose.
+// An app is allowed borders, shadows on overlays, mono for data, and whatever palette its brand chose, except the
+// two palettes a generator picks by default: violet, and the cream, serif and earth-accent look.
 //
 // area: the step in the fix order a finding belongs to, so the audit lists the biggest problems first.
 
@@ -9,6 +10,14 @@ export const AREAS = ['idea', 'hierarchy', 'composition', 'type', 'imagery', 'co
 
 const BOTH = ['app', 'site'];
 const SITE = ['site'];
+
+// A rule with `unless` stays quiet when that pattern shows on the line, or `unlessAbove` on one of the two lines
+// above it. Rendering an element only under a condition is the one sign in source that the state it shows can
+// change. A line above governs the element only when it opens a block, not when its condition closes on that line.
+const CONDITIONAL = /&&|\?\s*[(<]|\bv-(if|show)\b|\{#if\b|\*ngIf\b|\bx-show\b/;
+const OPENS_CONDITIONAL = /(?:&&|\?)\s*\(?\s*$|\{#if\b[^}\n]*\}\s*$|^(?![^\n]*(?:<\/|\/>))[^\n]*(?:\bv-(?:if|show)\b|\*ngIf\b|\bx-show\b)/m;
+const NOT_A_STATUS = /<(button|option|a|td)\b|role\s*=\s*["'](tab|option|radio)["']/;
+const anyOf = (...patterns) => new RegExp(patterns.map((re) => re.source).join('|'), 'm');
 
 export const RULES = [
   { level: 'FAIL', id: 'mono', modes: SITE, area: 'type', re: /\bfont-mono\b|font-family\s*:[^;{}]*(mono\b|monospace|Courier|Consolas|Menlo|Monaco)|(JetBrains|Geist|IBM\+?Plex|Space|DM|Roboto|Fragment|Azeret|Red\+?Hat|Martian|Commit|Departure|Fira)[+_ ]?Mono|Geist_Mono|GeistMono|Fira[+ ]Code|ui-monospace/i, message: 'Monospace type outside code.' },
@@ -36,7 +45,8 @@ export const RULES = [
   { level: 'WARN', id: 'ease-in', modes: BOTH, area: 'motion', re: /(?<![-\w])ease-in(?!-out)\b/, message: 'ease-in on UI feels sluggish. Use an ease-out for enters and exits.' },
   { level: 'WARN', id: 'scale-zero', modes: BOTH, area: 'motion', re: /scale\(\s*0\s*\)|\bscale-0\b/, message: 'Entering from scale(0). Start near 0.95 with opacity 0.' },
   { level: 'WARN', id: 'h-screen', modes: BOTH, area: 'composition', re: /\bh-screen\b|height\s*:\s*100vh/, message: '100vh jumps on mobile. Use 100svh or 100dvh.' },
-  { level: 'WARN', id: 'bounce', modes: BOTH, area: 'motion', re: /animate-(bounce|ping|pulse)\b/, message: 'Looping attention animation.' },
+  { level: 'WARN', id: 'bounce', modes: BOTH, area: 'motion', re: /animate-bounce\b/, message: 'Looping attention animation.' },
+  { level: 'WARN', id: 'bounce', modes: BOTH, area: 'motion', re: /animate-(ping|pulse)\b/, unless: CONDITIONAL, unlessAbove: OPENS_CONDITIONAL, message: 'Looping attention animation.' },
 
   // Ported from Impeccable's detector. Impeccable reads computed styles in a browser; these read the source line, so
   // each is a WARN to confirm in the shots. Rules the site house rules already ban (shadow, gradient) run in app mode only.
@@ -53,4 +63,46 @@ export const RULES = [
   { level: 'WARN', id: 'organic-clip-path', modes: BOTH, area: 'imagery', re: /clip-path\s*:\s*(polygon\((?:(?:[^,()]|\([^()]*\))*,){9,}|path\(\s*["'][^"']*[CSQTAcsqta])/, message: 'A clip-path that draws a blob, torn edge, or silhouette. Use a real image or a plain shape.' },
   { level: 'WARN', id: 'hard-offset-shadow', modes: ['app'], area: 'detail', re: /box-shadow\s*:\s*(?:-?(?:[4-9]|[1-9]\d+)(?:\.\d+)?px\s+-?[\d.]+(?:px)?(?![\w.])|-?[\d.]+(?:px)?\s+-?(?:[4-9]|[1-9]\d+)(?:\.\d+)?px)(?:\s+0(px)?(?![\w.])){0,2}(?=\s*(?:[,;#(]|[a-z]|$))|\bshadow-\[(?:-?(?:[4-9]|[1-9]\d+)(?:\.\d+)?px_-?[\d.]+(?:px)?|-?[\d.]+(?:px)?_-?(?:[4-9]|[1-9]\d+)(?:\.\d+)?px)_0(px)?_/i, message: 'A hard offset shadow with no blur. Keep it only if the design means a neobrutalist look.' },
   { level: 'WARN', id: 'theater-slop-phrase', modes: BOTH, area: 'idea', re: /\b(accessibility|accountability|agile|alignment|compliance|diversity|engagement|governance|growth|hiring|hygiene|innovation|inclusion|kindness|leadership|metrics|privacy|process|productivity|quality|safety|security|strategy|sustainability|transparency|trust|wellness)\s+theat(er|re)\b/i, message: 'Calling something "theater". Say plainly what it does or does not do.' },
+
+  // From birep's "LLM UI Smells" gist (see NOTICE.md).
+  { level: 'WARN', id: 'fake-telemetry', modes: BOTH, area: 'detail', re: /(?:\b(?:badge|pill|chip|status|indicator)\b|\banimate-(?:pulse|ping)\b|<Badge\b)[^\n]*?>\s*(?:[●•]\s*)?(?:active|live|verified|synced|online|connected|operational|secure|system ready|all systems operational)\s*</i, unless: anyOf(CONDITIONAL, NOT_A_STATUS), unlessAbove: anyOf(OPENS_CONDITIONAL, NOT_A_STATUS), message: 'A status badge with fixed text on a state that never changes. Show a badge only for an exceptional or in-flight state.' },
+  { level: 'WARN', id: 'card-inception', modes: BOTH, area: 'composition', re: /^[^{}<+~;]*?\.(?:[\w-]+-)?(?:card|tile)(?![\w-])(?=[^{},;]*[{,])[^{},;+~<]*?[\s>]\.(?:[\w-]+-)?(?:card|tile)(?![\w-])|["'`](?=[^"'`]*\babsolute\b)(?=[^"'`]*(?<![\w-])-top-(?:[2-9]|1\d|\[))(?=[^"'`]*\brounded-full\b)(?=[^"'`]*(?<![\w-])(?:left|inset-x)-)[^"'`]+/, message: 'A card inside a card, or a pill tab on a card edge. Separate with space and type scale.' },
+];
+
+const hexColour = /#([0-9a-f]{6}|[0-9a-f]{3})\b/gi;
+
+function hsl(hex) {
+  const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (d === 0) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s, l };
+}
+
+const between = (v, lo, hi) => v >= lo && v <= hi;
+
+const colourOrToken = (test, tokens) => (line) => {
+  const named = line.match(tokens);
+  if (named) return named[0];
+  return [...line.matchAll(hexColour)].map((m) => m[0]).find((hex) => test(hsl(hex.slice(1)))) ?? null;
+};
+
+const CREAM = ({ h, s, l }) => l >= 0.9 && l < 1 && s >= 0.15 && between(h, 30, 60);
+const TERRACOTTA = ({ h, s, l }) => between(h, 5, 30) && between(s, 0.35, 0.7) && between(l, 0.35, 0.65);
+const SAGE = ({ h, s, l }) => between(h, 75, 150) && between(s, 0.08, 0.35) && between(l, 0.4, 0.75);
+
+// One finding per part, each at its first hit in the scan, and only when every part is present: any one of them is
+// a reasonable brand choice, all three together are the look a generator picks when told to avoid violet.
+export const SCAN_RULES = [
+  {
+    level: 'WARN', id: 'tasteful-ai-look', modes: BOTH, area: 'colour',
+    message: 'Cream ground, editorial serif, and an earthy accent together: the default "tasteful" generated look. Pick the palette and type from the product, not the trend.',
+    parts: {
+      ground: colourOrToken(CREAM, /[-_](cream|oatmeal|parchment|ivory|linen)\b/i),
+      serif: (line) => line.match(/\b(?:Fraunces|Playfair|Cormorant|Newsreader|Gloock|(?:Instrument|DM|Source|Young)[\s+_]Serif|EB[\s+_]Garamond|Libre[\s+_](?:Caslon|Baskerville)|Crimson[\s+_](?:Pro|Text))\b/)?.[0] ?? null,
+      accent: colourOrToken((c) => TERRACOTTA(c) || SAGE(c), /[-_](terracotta|clay|sienna|rust|sage)\b/i),
+    },
+  },
 ];

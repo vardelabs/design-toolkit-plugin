@@ -11,7 +11,7 @@ Before a redesign, the first need is a list of what is wrong and why, not a rewr
 
 ## Pick the Mode
 
-- **`app`** (default) for application screens. App screens may carry borders, overlay shadows, mono type for data, and their brand's own palette, so the marketing rules stay off.
+- **`app`** (default) for application screens. App screens may carry borders, overlay shadows, mono type for data, and their brand's own palette, so the marketing rules stay off. Two palettes are still flagged in app mode, because a generator picks them by default: violet, and a cream ground with an editorial serif and an earthy accent.
 - **`site`** for marketing pages, landing pages, and portfolios. It adds the house rules in `references/tells.md`.
 
 Never audit an app screen in `site` mode: half its findings would be noise.

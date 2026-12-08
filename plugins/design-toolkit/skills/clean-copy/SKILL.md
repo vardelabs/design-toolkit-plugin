@@ -1,6 +1,6 @@
 ---
 name: clean-copy
-description: Cuts interface copy that should not exist (captions that restate a label, hints that pre-empt a worry the user never had, warnings that are scar tissue from a fixed bug) and tightens what survives. Use when writing or reviewing any user-facing string (labels, hints, empty states, toasts, confirmations, error messages, button text), or on "clean up the copy", "tighten this text", "review the UI copy". Do NOT use for marketing or long-form prose, for legal or compliance text, or for code comments (that is build-standards:code-quality).
+description: Cuts interface copy that should not exist (captions that restate a label, hints that pre-empt a worry the user never had, warnings that are scar tissue from a fixed bug, strings that describe the stack, the server, or a stored field) and tightens what survives. Use when writing or reviewing any user-facing string (labels, hints, empty states, toasts, confirmations, error messages, button text), or on "clean up the copy", "tighten this text", "review the UI copy". Do NOT use for marketing or long-form prose, for legal or compliance text, or for code comments (that is build-standards:code-quality).
 ---
 
 # Clean Copy
@@ -25,7 +25,12 @@ The tell: copy that rules out a failure instead of describing a behaviour.
 
 The second clause exists because of a bug. The user does not know about the bug, does not share your memory of fixing it, and now has a worry they arrived without. **The fix for a fixed bug is the fix, not a caption about the fix.** The same goes for copy that defends a design decision, or hedges about something that simply works: "this may look slow but it is not", "don't worry if the count seems off for a moment".
 
-**4. Rewrite to remove the offending part. If nothing is left, delete the element.**
+**4. Does it describe the system instead of the user's task?**
+The tell: the string makes sense only to someone who built the product. It names the stack or the build ("runs on WebAssembly", "built with Hugo"), narrates the server's state ("Your upload is in the queue", "Not processed yet"), or turns a stored field into a label (a button reading "Save 3 contacts as known people" because the record holds `relation: known`). Brief and prompt text leaks this way too: a line from the spec, such as "one campus, one app", printed as a tagline.
+
+Say what the user can see or do instead: "Uploading", "Ready in a minute", "Save 3 contacts". Two kinds stay. Privacy text the product must show, such as where a file goes, is under Never Cut. An error that says whether the user's work is safe is under Error Messages, rule 3: "Your file is saved; we will process it when the service is back" stays, because the user needs it to decide what to do.
+
+**5. Rewrite to remove the offending part. If nothing is left, delete the element.**
 Do not keep a hint just because a hint was there. An empty `hint` prop comes off the component. An explanatory `<p>` gets deleted, not shortened to a stub.
 
 ## Never Cut
