@@ -1,7 +1,8 @@
 <title>Design Spec</title>
 <!--
   Fill the JSON block below, put the shots it names under shots/, then bake it with scripts/bake-sheet.mjs
-  and publish the baked file as a claude.ai Artifact. The baked file carries every shot and runs no script.
+  and publish the baked file as a claude.ai Artifact. The baked file carries every shot and runs only
+  viewer.js, which the bake adds.
   Republish the same file path each round so the URL stays.
   It has no doctype, html, head, or body: the Artifact tool wraps the page in its own.
   Fill it with scripts/fill.mjs, never by writing this file with an editor tool: on the desktop app, writing
@@ -209,8 +210,8 @@
   .open { display: block; max-width: 100%; cursor: zoom-in; }
   figure img { display: block; width: var(--page-width, auto); max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
   .close { display: none; }
-  /* A shot opens as its own figure targeted by the URL fragment, so the viewer needs no script and no second
-     copy of the image. The close link fills the overlay's one grid cell above the image, so any click closes
+  /* A shot opens as its own figure targeted by the URL fragment, so it opens where no script runs and needs no
+     second copy of the image. viewer.js takes over where scripts run. The close link fills the overlay's one grid cell above the image, so any click closes
      it, and a wheel or a swipe still scrolls the overlay that holds it. The cell is at least the overlay's size
      and grows to fit the shot, so a shot wider than the screen scrolls into view from its left edge. */
   figure:target { position: fixed; inset: 0; z-index: 10; container-type: inline-size; display: grid; grid-template: minmax(max-content, 100%) / minmax(max-content, 100%); overflow: auto; overscroll-behavior: contain; background: rgba(10, 10, 12, 0.9); }
@@ -224,6 +225,33 @@
   /* Sticky, not fixed: Chromium stops hit-testing the whole overlay when a fixed box sits inside a size
      container, and then no click closes it. */
   .close span { position: sticky; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); margin: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0 0; padding: 6px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.7); font-size: 14px; font-weight: 600; }
+  .viewer-on figure:target { display: block; position: static; container-type: normal; overflow: visible; background: none; }
+  .viewer-on figure:target .open { max-width: 100%; padding: 0; }
+  .viewer-on figure:target img { width: var(--page-width, auto); max-width: 100%; border-color: var(--line); }
+  .viewer-on figure:target .close { display: none; }
+  #viewer { position: fixed; inset: 0; z-index: 20; display: none; background: rgba(10, 10, 12, 0.94); touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+  #viewer.on { display: block; }
+  #viewer .canvas { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
+  #viewer .canvas:active { cursor: grabbing; }
+  #viewer img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+  #viewer button { position: absolute; border: 0; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); color: #fff; background: rgba(0, 0, 0, 0.65); font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
+  #viewer button:hover { background: rgba(60, 60, 66, 0.9); }
+  #viewer button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #viewer button:disabled { opacity: 0.25; cursor: default; }
+  #viewer .turn { top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; padding: 0; border-radius: 999px; }
+  #viewer .previous { left: 10px; }
+  #viewer .next { right: 10px; }
+  #viewer .leave { top: max(12px, env(safe-area-inset-top, 0px)); right: 12px; padding: 9px 14px; border-radius: 999px; }
+  #viewer .scale { bottom: max(12px, env(safe-area-inset-bottom, 0px)); width: 36px; height: 36px; border-radius: 999px; }
+  #viewer .larger { right: 12px; }
+  #viewer .fit { right: 56px; width: 48px; }
+  #viewer .smaller { right: 112px; }
+  #viewer .caption { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 360px); padding: 6px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 13px; line-height: 1.3; text-align: center; pointer-events: none; }
+  @media (max-width: 640px) {
+    #viewer .previous { left: 4px; }
+    #viewer .next { right: 4px; }
+    #viewer .caption { bottom: 58px; max-width: calc(100% - 24px); }
+  }
   .none { font-size: 13px; color: var(--muted); padding: 16px; border: 1px dashed var(--line); border-radius: 8px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
