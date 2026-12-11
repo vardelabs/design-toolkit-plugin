@@ -91,7 +91,10 @@ test('a browser that will not start leaves no staging file', async () => {
   assert.deepEqual(readdirSync(dir), ['sheet.html']);
 });
 
-test('a baked sheet carries every shot inline, with no script and no lazy load', { skip: NO_BROWSER }, async () => {
+// A baked sheet as a reader sees it where scripts do not run.
+const withoutViewer = (html) => html.replace(/<script>[\s\S]*<\/script>$/, '');
+
+test('a baked sheet carries every shot inline, with no script but the viewer and no lazy load', { skip: NO_BROWSER }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bake-sheet-'));
   mkdirSync(join(dir, 'shots'));
   const template = readFileSync(join(SKILL, 'assets', 'sheet.html'), 'utf8');
@@ -99,7 +102,7 @@ test('a baked sheet carries every shot inline, with no script and no lazy load',
   const shots = writeSampleShots(dir, data);
   writeFileSync(join(dir, 'sheet.html'), fill(template, { ...data, captured: '2099-01-01 00:00' }));
   const html = await bake(join(dir, 'sheet.html'), null);
-  assert.deepEqual(sheetProblems(html), []);
+  assert.deepEqual(sheetProblems(withoutViewer(html)), []);
   assert.equal(html.match(/<img\b/g).length >= shots.size, true);
   assert.doesNotMatch(html, /2099-01-01/);
   assert.match(html, /src="data:image\/gif;base64,/);
@@ -147,15 +150,17 @@ function greyPng(width, height) {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-async function bakeTemplate(png = ONE_PIXEL_PNG) {
+async function bakeTemplate(png = ONE_PIXEL_PNG, { viewer = false, edit = () => {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bake-sheet-'));
   mkdirSync(join(dir, 'shots'));
   const template = readFileSync(join(SKILL, 'assets', 'sheet.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="sheet-data">([\s\S]*?)<\/script>/.exec(template)[1]);
+  edit(data);
   writeSampleShots(dir, data, png);
   writeFileSync(join(dir, 'sheet.html'), fill(template, data));
   const out = join(dir, 'sheet-baked.html');
-  writeFileSync(out, await bake(join(dir, 'sheet.html'), null));
+  const html = await bake(join(dir, 'sheet.html'), null);
+  writeFileSync(out, viewer ? html : withoutViewer(html));
   return out;
 }
 
@@ -332,6 +337,131 @@ test('an opened shot wider than the screen can be scrolled to every edge, and a 
   } finally {
     await browser.close();
   }
+});
+
+// The viewer's page helpers, as source: a page eval cannot close over a function in this file.
+const VIEWER_STATE = `
+  const viewer = document.getElementById('viewer');
+  const box = () => { const r = viewer.querySelector('img').getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width }; };
+  const caption = () => viewer.querySelector('.caption').textContent;
+  const press = (key) => document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const wheel = (init) => { const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 500, clientY: 300, ...init }); viewer.querySelector('.next').dispatchEvent(event); return event.defaultPrevented; };
+  const openShot = (index) => document.querySelectorAll('figure .open')[index].click();
+`;
+
+async function inViewer(steps, { png, width = 1000, hash = '', edit } = {}) {
+  const sheet = await bakeTemplate(png, { viewer: true, edit });
+  useBundledChromiumIfNeeded();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ width, height: 800, dsf: 1 });
+    await page.goto(`${toUrl(sheet)}${hash}`, { settleMs: 0 });
+    return await page.eval(`(() => { ${VIEWER_STATE} ${steps} })()`);
+  } finally {
+    await browser.close();
+  }
+}
+
+test('the viewer steps through every shot in page order by key and by button, and stops at each end', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`
+    const alts = [...document.querySelectorAll('figure img')].map((img) => img.alt);
+    const next = viewer.querySelector('.next');
+    const previous = viewer.querySelector('.previous');
+    openShot(0);
+    const byKey = [caption()];
+    const atStart = previous.disabled;
+    for (let i = 1; i < alts.length; i++) { press('ArrowRight'); byKey.push(caption()); }
+    press('ArrowRight');
+    const pastEnd = caption();
+    const atEnd = next.disabled;
+    previous.click();
+    const back = caption();
+    press('ArrowLeft');
+    next.click();
+    return { alts, byKey, atStart, pastEnd, atEnd, back, forward: caption() };`);
+  const captions = seen.alts.map((alt, i) => `${i + 1} of ${seen.alts.length}: ${alt}`);
+  assert.deepEqual(seen.byKey, captions);
+  assert.ok(seen.atStart && seen.atEnd);
+  assert.equal(seen.pastEnd, captions.at(-1));
+  assert.equal(seen.back, captions.at(-2));
+  assert.equal(seen.forward, captions.at(-2));
+});
+
+test('a shot opens inside the screen, and the next shot opens fit again after a zoom', { skip: NO_BROWSER }, async () => {
+  for (const [png, width] of [[greyPng(1200, 40), 1000], [greyPng(1200, 2000), 1000], [greyPng(1200, 2000), 390]]) {
+    const { opened, next } = await inViewer(
+      `openShot(0); const opened = box(); press('+'); press('ArrowRight'); return { opened, next: box() };`, { png, width });
+    assert.ok(opened.left >= 0 && opened.top >= 0 && opened.right <= width && opened.bottom <= 800, JSON.stringify(opened));
+    assert.deepEqual(next, opened);
+  }
+});
+
+test('a pinch zooms the image around the pointer and not the page, and a scroll then moves it', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`
+    openShot(0);
+    const at = (b) => (500 - b.left) / b.width;
+    const fitted = box();
+    const held = wheel({ deltaY: -60, ctrlKey: true });
+    const zoomed = box();
+    wheel({ deltaX: 30, deltaY: 40 });
+    const moved = box();
+    wheel({ deltaY: 120, wheelDeltaY: -120 });
+    const notched = box();
+    wheel({ deltaX: 99999, deltaY: 99999 });
+    const far = box();
+    wheel({ deltaY: 9999, ctrlKey: true });
+    return { held, fitted, zoomed, moved, notched, far, back: box(), points: [at(fitted), at(zoomed)] };`, { png: greyPng(1200, 1200) });
+  assert.ok(seen.held, 'the page keeps its own zoom');
+  assert.ok(seen.zoomed.width > seen.fitted.width * 1.5);
+  assert.ok(Math.abs(seen.points[0] - seen.points[1]) < 0.001, 'the point under the pointer stays there');
+  assert.deepEqual([seen.zoomed.left - seen.moved.left, seen.zoomed.top - seen.moved.top].map(Math.round), [30, 40]);
+  assert.equal(seen.notched.width, seen.moved.width, 'a mouse wheel scroll moves the shot too');
+  assert.equal(Math.round(seen.moved.top - seen.notched.top), 120);
+  assert.deepEqual([seen.far.right, seen.far.bottom].map(Math.round), [1000, 800], 'a pan stops at the image edge');
+  assert.deepEqual(seen.back, seen.fitted, 'a zoom out stops at the fit size');
+});
+
+test('a drag moves a zoomed shot without closing it, and a click beside a shot closes it', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`
+    const canvas = viewer.querySelector('.canvas');
+    canvas.setPointerCapture = () => {};
+    const point = (type, clientX, clientY) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY }));
+    const isOpen = () => getComputedStyle(viewer).display !== 'none';
+    openShot(0);
+    for (let i = 0; i < 4; i++) press('+');
+    const before = box();
+    point('pointerdown', 500, 300); point('pointermove', 460, 280); point('pointerup', 460, 280);
+    const after = box();
+    press('0');
+    point('pointerdown', 500, 300); point('pointermove', 4, 4); point('pointerup', 4, 4);
+    const openAfterDrag = isOpen();
+    point('pointerdown', 4, 4); point('pointerup', 4, 4);
+    const closed = !isOpen() && !document.querySelector('main').inert;
+    openShot(1);
+    const reopened = isOpen();
+    press('Escape');
+    return { by: [before.left - after.left, before.top - after.top].map(Math.round), openAfterDrag, closed, reopened, escaped: !isOpen() };`,
+    { png: greyPng(1200, 1200) });
+  assert.deepEqual(seen, { by: [40, 20], openAfterDrag: true, closed: true, reopened: true, escaped: true });
+});
+
+test('a link to one shot opens that shot in the viewer, on load and later', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`const first = caption(); const figure = getComputedStyle(document.getElementById('shot-2')).position;
+    viewer.querySelector('.leave').click();
+    return new Promise((done) => {
+      window.addEventListener('hashchange', () => done({ caption: first, figure, later: caption(), open: viewer.classList.contains('on') }));
+      location.hash = '#shot-3';
+    });`, { hash: '#shot-2' });
+  assert.match(seen.caption, /^2 of /);
+  assert.equal(seen.figure, 'static');
+  assert.match(seen.later, /^3 of /);
+  assert.ok(seen.open);
+});
+
+test('a figure inside an interactive overlay is not a shot and does not stop the viewer', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`openShot(0); press('ArrowRight'); return caption();`, {
+    edit: (data) => { data.interactive[0].overlay.html += '<figure>Chart</figure>'; } });
+  assert.match(seen, /^2 of /);
 });
 
 test('a shot path that leaves shots/ is refused, by .. or by a symlink', () => {

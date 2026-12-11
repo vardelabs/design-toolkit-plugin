@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Renders a filled sheet in headless Chrome and writes it as static HTML: every shot inlined, no script,
-// and the capture time read from the shots on disk.
+// Renders a filled sheet in headless Chrome and writes it as static HTML: every shot inlined, no script but
+// the shot viewer, and the capture time read from the shots on disk.
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,8 @@ import { fill } from './fill.mjs';
 import { launchBrowser, useBundledChromiumIfNeeded } from './lib/launch-browser.mjs';
 import { toUrl } from './lib/page.mjs';
 import { sheetProblems } from './lib/sheet-check.mjs';
+
+const VIEWER = readFileSync(new URL('../assets/viewer.js', import.meta.url), 'utf8');
 
 // An Artifact page may be 16 MB. A baked page past 12 MB moves its shots to the asset store, so a later round
 // that adds shots still fits. The limit applies to the baked page, because the template shows one shot in
@@ -116,9 +118,11 @@ export async function bake(sheetFile, assets) {
     const page = await browser.newPage({ width: 1280, height: 800, dsf: 1 });
     await render(page, toUrl(staging));
     if (page.consoleErrors.length) throw new Error(`the sheet threw while it rendered:\n  ${page.consoleErrors.join('\n  ')}`);
-    const html = await page.eval(staticPage, sources);
-    const problems = sheetProblems(html);
+    const content = await page.eval(staticPage, sources);
+    const problems = sheetProblems(content);
     if (problems.length) throw new Error(`the baked sheet is not self-contained:\n  ${problems.join('\n  ')}`);
+    // Added after the check: every shot shows with the viewer blocked, so it is not part of the content.
+    const html = `${content}\n<script>\n${VIEWER}</script>`;
     const tooBig = pageSizeProblem(html, Boolean(assets));
     if (tooBig) throw new Error(tooBig);
     return html;
