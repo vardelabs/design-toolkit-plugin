@@ -84,15 +84,110 @@ function recordFirstHits(line, where, scanRules, hits) {
   }
 }
 
+const QUOTE_OR_SLASH = /["'`/]/g;
+
+// The index just past the quote that closes the string opening at `start`, or -1 when the line never closes it.
+function stringEnd(line, start) {
+  for (let i = start + 1; i < line.length; i++) {
+    if (line[i] === '\\') i++;
+    else if (line[i] === line[start]) return i + 1;
+  }
+  return -1;
+}
+
+// A marker counts only at a line start or after a space or punctuation, so `https://` and an unquoted `image/*`
+// stay code.
+function markerAt(line, i) {
+  if (line[i] !== '/' || (line[i + 1] !== '*' && line[i + 1] !== '/')) return '';
+  const before = line[i - 1] ?? ' ';
+  const allowed = line[i + 1] === '/' ? /\s/ : /[\s;{}(,>]/;
+  return allowed.test(before) ? line.slice(i, i + 2) : '';
+}
+
+// One pass with no backtracking: a marker inside a string stays text, and a quote with no partner on the line stops
+// opening strings, so a run of escaped quotes stays linear.
+function stripComments(line, inBlock) {
+  let at = 0;
+  if (inBlock) {
+    const end = line.indexOf('*/');
+    if (end < 0) return { code: '', inBlock: true };
+    at = end + 2;
+  }
+  let code = '';
+  const unclosed = new Set();
+  QUOTE_OR_SLASH.lastIndex = at;
+  for (let found = QUOTE_OR_SLASH.exec(line); found; found = QUOTE_OR_SLASH.exec(line)) {
+    const i = found.index;
+    if (found[0] !== '/') {
+      const end = unclosed.has(found[0]) ? -1 : stringEnd(line, i);
+      if (end < 0) unclosed.add(found[0]);
+      else QUOTE_OR_SLASH.lastIndex = end;
+      continue;
+    }
+    const marker = markerAt(line, i);
+    if (marker === '//') return { code: code + line.slice(at, i), inBlock: false };
+    if (marker !== '/*') continue;
+    code += line.slice(at, i);
+    const end = line.indexOf('*/', i + 2);
+    if (end < 0) return { code, inBlock: true };
+    at = end + 2;
+    QUOTE_OR_SLASH.lastIndex = at;
+  }
+  return { code: code + line.slice(at), inBlock: false };
+}
+
+// Tags, parentheses and Svelte `{#if}` blocks that a line opens or closes and does not balance itself.
+const BLOCK_TOKEN = /<(\/?)([A-Za-z][\w.:-]*)([^<>]*)|\{([#/])if\b|[()]/g;
+const VOID_TAG = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+
+function blockToken([token, slash, tag, attrs, svelte]) {
+  if (svelte) return { kind: 'if', closing: svelte === '/' };
+  if (!tag) return { kind: '(', closing: token === ')' };
+  if (attrs.trimEnd().endsWith('/') || VOID_TAG.test(tag)) return null;
+  return { kind: tag.toLowerCase(), closing: slash === '/' };
+}
+
+function blockTokens(line) {
+  const opens = [];
+  const closes = [];
+  let seen = false;
+  for (const match of line.matchAll(BLOCK_TOKEN)) {
+    seen = true;
+    const token = blockToken(match);
+    if (!token) continue;
+    if (!token.closing) opens.push(token.kind);
+    else if (opens.at(-1) === token.kind) opens.pop();
+    else closes.push(token.kind);
+  }
+  return { opens, closes, seen };
+}
+
+// Newest line first, each close a later line makes ends the innermost matching block a line above left open. A line
+// whose tags and blocks all closed, on that line or below it, governs nothing below it.
+function openLinesAbove(lines) {
+  let pending = [];
+  const open = [];
+  for (const line of [...lines].reverse()) {
+    const { opens, closes, seen } = blockTokens(line);
+    while (opens.length && pending[0] === opens.at(-1)) {
+      opens.pop();
+      pending.shift();
+    }
+    pending = [...closes, ...pending];
+    if (!seen || opens.length) open.unshift(line);
+  }
+  return open.join('\n');
+}
+
 // Paths read from the folder that was scanned (src/app.css), whatever directory the audit ran from.
 function scanFile({ path, root, label }, rules, scanRules, hits) {
   const file = (path === root ? basename(path) : join(label, relative(root, path))).split('\\').join('/');
   const script = SCRIPT.has(extname(path));
   const findings = [];
-  let inCode = false, selector = '', pending = '';
+  let inCode = false, inComment = false, selector = '', pending = '';
   const above = [];
   readFileSync(path, 'utf8').split(/\r?\n/).forEach((line, i) => {
-    const linesAbove = above.join('\n');
+    const linesAbove = openLinesAbove(above);
     above.push(line);
     if (above.length > 2) above.shift();
     if (line.includes('{')) { selector = pending + line.slice(0, line.indexOf('{')); pending = ''; }
@@ -102,11 +197,13 @@ function scanFile({ path, root, label }, rules, scanRules, hits) {
     if (/<(pre|code)\b/i.test(line)) inCode = true;
     const codeLine = inCode || /<(pre|code|kbd|samp)\b/i.test(line);
     if (/<\/(pre|code)>/i.test(line)) inCode = false;
+    const stripped = stripComments(line, inComment);
+    inComment = stripped.inBlock;
     // Minified or data lines say nothing about a design choice; a marked line was kept on purpose.
     if (line.length > 2000 || /design-audit-ignore|taste-skill-ignore/.test(line)) return;
     const ctx = { line, above: linesAbove, selector, inUi, codeLine };
     for (const f of lineFindings(ctx, rules, script)) findings.push({ ...f, file, line: i + 1 });
-    if (!codeLine && !COMMENT_ONLY.test(line)) recordFirstHits(line, { file, line: i + 1 }, scanRules, hits);
+    if (!codeLine && !COMMENT_ONLY.test(stripped.code)) recordFirstHits(stripped.code, { file, line: i + 1 }, scanRules, hits);
   });
   return findings;
 }

@@ -141,15 +141,18 @@ For the two or three sections that deserve it, not for every block.
 ```
 
 ```js
+const ready = (e) => e.intersectionRatio >= 0.1
+  || (e.isIntersecting && e.boundingClientRect.height > (e.rootBounds?.height ?? innerHeight));
 const io = new IntersectionObserver((entries) => {
-  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
-}, { rootMargin: '0px 0px -12% 0px', threshold: 0.1 });
+  for (const e of entries) if (ready(e)) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+}, { rootMargin: '0px 0px -12% 0px', threshold: [0, 0.1] });
 document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
 ```
 
 Never attach reveals with a scroll listener, never replay them when the element re-enters, and never
 leave anything at `opacity: 0` if the observer fails to fire (the `html.js` gate handles no-JS; the
-`unobserve` handles replays).
+`unobserve` handles replays). A target taller than the viewport reveals on its first visible pixel,
+since past ten viewports it can never reach 10% visible.
 
 ### Image shutter
 

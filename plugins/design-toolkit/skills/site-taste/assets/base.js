@@ -8,13 +8,17 @@
   const targets = document.querySelectorAll('[data-reveal]');
   if (!targets.length) return;
   if (!('IntersectionObserver' in window)) { targets.forEach((el) => el.classList.add('is-in')); return; }
+  // A target taller than the viewport needs a long blank scroll to reach 10% visible, and past ten
+  // viewports it never does, so it reveals on its first visible pixel.
+  const ready = (entry) => entry.intersectionRatio >= 0.1
+    || (entry.isIntersecting && entry.boundingClientRect.height > (entry.rootBounds?.height ?? innerHeight));
   const io = new IntersectionObserver((entries) => {
     for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
+      if (!ready(entry)) continue;
       entry.target.classList.add('is-in');
       io.unobserve(entry.target);
     }
-  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.1 });
+  }, { rootMargin: '0px 0px -12% 0px', threshold: [0, 0.1] });
   targets.forEach((el) => io.observe(el));
   // safety net: if anything is still hidden a few seconds after load (observer never fired), show it
   window.addEventListener('load', () => setTimeout(() => {

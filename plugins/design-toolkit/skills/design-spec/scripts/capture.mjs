@@ -122,9 +122,8 @@ async function shoot(browser, opts, viewport, theme, look, colorModes) {
     const params = { format: 'png', captureBeyondViewport: !!clip, ...(clip && { clip }) };
     const { data } = await page.send('Page.captureScreenshot', params, 45000);
     const file = join(opts.out, `${opts.name}-${viewport.name}-${theme}.png`);
-    writeFileSync(file, Buffer.from(data, 'base64'));
     const brokenImages = await page.eval(() => [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.getAttribute('src')));
-    return { file, viewport: viewport.name, theme, scale: opts.scale, clip, guides, brokenImages, pageErrors: page.consoleErrors, colorModes };
+    return { png: Buffer.from(data, 'base64'), result: { file, viewport: viewport.name, theme, scale: opts.scale, clip, guides, brokenImages, pageErrors: page.consoleErrors, colorModes } };
   } finally {
     await page.close();
   }
@@ -143,11 +142,13 @@ async function main() {
     const detected = await detectColorModes(browser, opts, opts.viewports[0]);
     const { themes, report } = planColorModes(opts.themes, detected);
     console.error(`capture: ${report.note} ${report.detail}`);
-    const results = [];
+    // Every shot is taken before any is written, so a refused card leaves no earlier shot from this run in --out.
+    const shots = [];
     for (const viewport of opts.viewports) {
-      for (const theme of themes) results.push(await shoot(browser, opts, viewport, theme, detected.looks[theme], report));
+      for (const theme of themes) shots.push(await shoot(browser, opts, viewport, theme, detected.looks[theme], report));
     }
-    console.log(JSON.stringify(results, null, 2));
+    for (const { png, result } of shots) writeFileSync(result.file, png);
+    console.log(JSON.stringify(shots.map((s) => s.result), null, 2));
   } finally {
     await browser.close();
   }

@@ -3,7 +3,7 @@
 //
 // FAIL: the screen is broken for a person using it. WARN: usually wrong; keep it only with a reason.
 
-export const RULE_IDS = ['overflow', 'clipped-text', 'covered-text', 'contrast', 'font-fallback', 'broken-image', 'small-text', 'size-count', 'measure', 'font-count', 'side-scroll', 'optical-align'];
+export const RULE_IDS = ['overflow', 'clipped-text', 'covered-text', 'contrast', 'font-fallback', 'broken-image', 'small-text', 'size-count', 'measure', 'font-count', 'side-scroll', 'optical-align', 'tofu'];
 
 export function judge(m, frames, { allow = [] } = {}) {
   const out = [];
@@ -39,6 +39,8 @@ export function judge(m, frames, { allow = [] } = {}) {
   if (families.length > 3) add('FAIL', 'font-count', `${families.length} typefaces in use (${families.map((f) => f.family).join(', ')}).`, 'An app screen needs one text face, and at most one more for code or display.');
   else if (families.length === 3) add('WARN', 'font-count', `3 typefaces in use (${families.map((f) => f.family).join(', ')}).`, 'Two at most.');
   if (m.type.notLoaded.length) add('WARN', 'font-fallback', `Typeface(s) not loaded, so a fallback renders: ${m.type.notLoaded.join(', ')}`, 'Fix the font URL or family name, or the shots show a face the app does not ship.');
+  if (m.type.tofu.length) add('FAIL', 'tofu', 'Character(s) no font on this host can draw, shown as empty boxes: ' + quote(m.type.tofu, 4, (t) => `${t.glyphs} in ${named(t)}`),
+    'Install a font that covers them where the shots are taken (for emoji, a colour emoji font such as Noto Color Emoji), or ship a web font or an icon for them, so neither the shot nor a person without the font sees boxes.', m.type.tofu);
   if (m.type.sizeCount > 9) add('WARN', 'size-count', `${m.type.sizeCount} font sizes (${m.type.sizes.join(', ')} px).`, 'Map each size onto the type scale; an app screen needs about six.');
   if (m.type.small.length) add('WARN', 'small-text', `${m.type.small.length} text element(s) under 12px: ` + quote(m.type.small, 3, (t) => `${named(t)} ${t.size}px`), 'Nothing meant to be read goes below 12px.', m.type.small);
   if (!narrow && m.type.measureChars > 88) add('WARN', 'measure', `The longest paragraph runs about ${m.type.measureChars} characters per line.`, 'Cap running text at 45 to 75 characters (max-width: 65ch).');
