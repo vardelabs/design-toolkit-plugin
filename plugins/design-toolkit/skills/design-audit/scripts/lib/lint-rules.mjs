@@ -12,8 +12,9 @@ const BOTH = ['app', 'site'];
 const SITE = ['site'];
 
 // A rule with `unless` stays quiet when that pattern shows on the line, or `unlessAbove` on one of the two lines
-// above it. Rendering an element only under a condition is the one sign in source that the state it shows can
-// change. A line above governs the element only when it opens a block, not when its condition closes on that line.
+// above it that no later line closes. Rendering an element only under a condition is the one sign in source that
+// the state it shows can change. A line above governs the element only when it opens a block, not when its
+// condition or tag closes on that line.
 const CONDITIONAL = /&&|\?\s*[(<]|\bv-(if|show)\b|\{#if\b|\*ngIf\b|\bx-show\b/;
 const OPENS_CONDITIONAL = /(?:&&|\?)\s*\(?\s*$|\{#if\b[^}\n]*\}\s*$|^(?![^\n]*(?:<\/|\/>))[^\n]*(?:\bv-(?:if|show)\b|\*ngIf\b|\bx-show\b)/m;
 const NOT_A_STATUS = /<(button|option|a|td)\b|role\s*=\s*["'](tab|option|radio)["']/;
@@ -89,6 +90,15 @@ const colourOrToken = (test, tokens) => (line) => {
   return [...line.matchAll(hexColour)].map((m) => m[0]).find((hex) => test(hsl(hex.slice(1)))) ?? null;
 };
 
+// A colour is a ground only where it paints a background: a background declaration, a bg- class, or a custom
+// or Sass variable named for a ground. Cream text on a dark page is not the look. A value ends at a comma that
+// starts the next key of a JS style object, and runs on past a comma between CSS background layers.
+const GROUND_SOURCES = /\bbackground(?:-?color)?["']?\s*:((?:[^;{},]|,(?!\s*["']?[\w$-]+["']?\s*:))*)|(?<![\w$-])(?:--|\$)([\w-]+)["']?\s*:((?:[^;{},]|,(?!\s*["']?[\w$-]+["']?\s*:))*)|\bbg-(?:\[[^\]]*\]|[\w-]+)/gi;
+const GROUND_PROPERTY = /(?:^|-)(?:bg|background|surface|paper|ground)$/i;
+const groundValues = (line) => [...line.matchAll(GROUND_SOURCES)]
+  .map(([whole, declared, property, propertyValue]) => declared ?? (property ? (GROUND_PROPERTY.test(property) ? propertyValue : '') : whole))
+  .join(' ');
+
 const CREAM = ({ h, s, l }) => l >= 0.9 && l < 1 && s >= 0.15 && between(h, 30, 60);
 const TERRACOTTA = ({ h, s, l }) => between(h, 5, 30) && between(s, 0.35, 0.7) && between(l, 0.35, 0.65);
 const SAGE = ({ h, s, l }) => between(h, 75, 150) && between(s, 0.08, 0.35) && between(l, 0.4, 0.75);
@@ -100,9 +110,9 @@ export const SCAN_RULES = [
     level: 'WARN', id: 'tasteful-ai-look', modes: BOTH, area: 'colour',
     message: 'Cream ground, editorial serif, and an earthy accent together: the default "tasteful" generated look. Pick the palette and type from the product, not the trend.',
     parts: {
-      ground: colourOrToken(CREAM, /[-_](cream|oatmeal|parchment|ivory|linen)\b/i),
+      ground: (line) => colourOrToken(CREAM, /[-_](cream|oatmeal|parchment|ivory|linen)\b/i)(groundValues(line)),
       serif: (line) => line.match(/\b(?:Fraunces|Playfair|Cormorant|Newsreader|Gloock|(?:Instrument|DM|Source|Young)[\s+_]Serif|EB[\s+_]Garamond|Libre[\s+_](?:Caslon|Baskerville)|Crimson[\s+_](?:Pro|Text))\b/)?.[0] ?? null,
-      accent: colourOrToken((c) => TERRACOTTA(c) || SAGE(c), /[-_](terracotta|clay|sienna|rust|sage)\b/i),
+      accent: colourOrToken((c) => TERRACOTTA(c) || SAGE(c), /[-_](terracotta|clay|sienna|sage)\b|(?<![\w-])--(?:[\w-]*-)?rust\b|\b(?:bg|text|border|fill|stroke|ring|accent|decoration|outline)-rust\b/i),
     },
   },
 ];

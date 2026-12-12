@@ -60,6 +60,16 @@ test('--card refuses a crop over the height limit and writes no file', { skip: N
   assert.equal(existsSync(join(dir, 'card-800x600-light.png')), false);
 });
 
+test('--card writes no shot when a later viewport is over the height limit', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  writeFileSync(join(dir, 'wide.html'), '<!doctype html><body style="margin:0"><div class="card" style="width:100%;height:500px"></div></body>');
+  const run = spawnSync(process.execPath, [CAPTURE, '--url', join(dir, 'wide.html'), '--out', dir, '--name', 'card', '--selector', '.card', '--margin', '0', '--card', '--viewport', '800x600', '--viewport', '200x600', '--theme', 'light'], { encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /the card would be 400x1000 px/);
+  assert.equal(existsSync(join(dir, 'card-800x600-light.png')), false);
+  assert.equal(existsSync(join(dir, 'card-200x600-light.png')), false);
+});
+
 test('with no --margin, a selector crop keeps 96px of the screen around the element', { skip: NO_CHROME }, () => {
   const dir = workdir();
   const [shot] = capture(['--url', join(dir, 'fixture.html'), '--out', dir, '--selector', '#box', '--viewport', '800x600', '--theme', 'light']);
@@ -156,6 +166,19 @@ test('a dark mode painted as a gradient on <body> counts', { skip: NO_CHROME }, 
   assert.deepEqual(capture(['--url', url, '--out', dir, '--viewport', '800x600']).map((s) => s.theme), ['light', 'dark']);
 });
 
+test('a dark mode painted only as a gradient on a full-screen wrapper counts', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  const url = writePage(dir, 'wrapper-gradient.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .app { position: fixed; inset: 0; }
+    @media (prefers-color-scheme: dark) { .app { background-image: linear-gradient(#111, #222); } }
+  </style></head><body><div class="app">${BOX}</div></body></html>`);
+  const shots = capture(['--url', url, '--out', dir, '--selector', '#box', '--margin', '10', '--viewport', '800x600']);
+  assert.deepEqual(shots.map((s) => s.theme), ['light', 'dark']);
+  assert.equal(groundRed(shots[0].file), 255);
+  assert.ok(groundRed(shots[1].file) < 0x30);
+});
+
 test('--theme narrows the run, and the report names only the modes it captured', { skip: NO_CHROME }, () => {
   const dir = workdir();
   const [shot, more] = capture(['--url', join(dir, 'fixture.html'), '--out', dir, '--viewport', '800x600', '--theme', 'light']);
@@ -201,6 +224,19 @@ test('--theme-toggle reaches dark through the app\'s own control, and a saved ch
   assert.deepEqual(shots.map((s) => `${s.viewport}/${s.theme}`), ['800x600/light', '800x600/dark', '900x600/light', '900x600/dark']);
   assert.deepEqual(shots.map((s) => groundRed(s.file)), [255, 0x11, 255, 0x11]);
   assert.equal(shots[0].colorModes.note, "Dark mode: switched with the app's own control, captured light and dark.");
+});
+
+test('--theme-toggle waits out --settle, so a control that hydrates late still reaches dark', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  const hydrating = `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .dark body { background: #111; }
+  </style></head><body>${BOX}<button id="toggle">Theme</button><script>
+    setTimeout(() => { toggle.onclick = () => document.documentElement.classList.add('dark'); }, 300);
+  </script></body></html>`;
+  const shots = capture(['--url', writePage(dir, 'hydrating.html', hydrating), '--out', dir, '--selector', '#box', '--margin', '10', '--viewport', '800x600', '--theme-toggle', '#toggle', '--settle', '1000']);
+  assert.deepEqual(shots.map((s) => s.theme), ['light', 'dark']);
+  assert.equal(groundRed(shots[1].file), 0x11);
 });
 
 test('a --theme-toggle that does not change the page\'s colours fails', { skip: NO_CHROME }, () => {

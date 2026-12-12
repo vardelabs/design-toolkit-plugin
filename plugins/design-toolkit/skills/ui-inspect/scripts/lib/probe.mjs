@@ -49,6 +49,50 @@ export function probe(ignore) {
   // Generic keywords measure the same as a generic fallback by definition, and system faces are never a fault.
   const GENERIC = /^(serif|sans-serif|monospace|system-ui|ui-sans-serif|ui-serif|ui-monospace|ui-rounded|cursive|fantasy|inherit|-apple-system|BlinkMacSystemFont|Segoe UI|Arial|Helvetica|Helvetica Neue|Times New Roman|Times|Georgia|Verdana|Tahoma|Courier New|Courier|Roboto|Apple Color Emoji|SF Pro Text|SF Pro Display|SFMono-Regular|Menlo|Monaco|Consolas)$/i;
 
+  // A character no font on the host can draw renders as a missing glyph (tofu). One host draws one .notdef box for
+  // every such character; another (macOS LastResort) draws a glyph per Unicode block. The nearest unassigned
+  // codepoint, which no font covers, usually shares the block, so it is drawn the same way on both. Canvas text
+  // takes the same font fallback as the page, so the two are compared there.
+  const UNASSIGNED = /^\p{Cn}$/u;
+  const references = new Map();
+  const nearestUnassigned = (cp) => {
+    if (!references.has(cp)) {
+      let found = null;
+      for (let d = 1; !found && d <= 0x10ffff; d++) {
+        found = [cp + d, cp - d].find((c) => c >= 0 && c <= 0x10ffff && UNASSIGNED.test(String.fromCodePoint(c)));
+      }
+      references.set(cp, String.fromCodePoint(found));
+    }
+    return references.get(cp);
+  };
+  const DRAWN = /[^\p{White_Space}\p{M}\p{Cf}\p{Cc}\x00-\x7f]/gu;
+  const findTofu = (items) => {
+    const glyph = document.createElement('canvas'); glyph.width = glyph.height = 64;
+    const gctx = glyph.getContext('2d', { willReadFrequently: true });
+    const drawn = new Map();
+    const draw = (family, ch) => {
+      const key = `${family}|${ch}`;
+      if (!drawn.has(key)) {
+        gctx.clearRect(0, 0, 64, 64); gctx.font = `40px ${family}`; gctx.textBaseline = 'middle'; gctx.fillText(ch, 4, 32);
+        const data = gctx.getImageData(0, 0, 64, 64).data;
+        drawn.set(key, data.some((v) => v) ? data.join() : null);
+      }
+      return drawn.get(key);
+    };
+    const found = [];
+    for (const t of items) {
+      const chars = [...new Set(t.text.match(DRAWN))].slice(0, 40);
+      if (!chars.length) continue;
+      const family = getComputedStyle(t.el).fontFamily;
+      const missing = chars.filter((ch) => {
+        const box = draw(family, nearestUnassigned(ch.codePointAt(0)));
+        return box && draw(family, ch) === box;
+      });
+      if (missing.length) found.push({ text: t.text.slice(0, 32), at: pathOf(t.el), glyphs: missing.join(' ') });
+    }
+    return found;
+  };
+
   const all = [...document.body.querySelectorAll('*')].slice(0, 9000);
   const texts = [];
   for (const el of all) {
@@ -90,6 +134,7 @@ export function probe(ignore) {
   const width = (font) => { mctx.font = `40px ${font}`; return mctx.measureText('mmmmwwwwiiiilll 0123 AaBbQq').width; };
   const fellBack = (f) => ['monospace', 'serif'].every((g) => width(`"${f}", ${g}`) === width(g));
   const notLoaded = families.map((f) => f.family).filter((f) => !GENERIC.test(f) && fellBack(f));
+  const tofu = findTofu(texts);
 
   // --- contrast
   const bodyBg = (() => {
@@ -150,7 +195,7 @@ export function probe(ignore) {
     viewport: { w: W, h: H },
     page: { height: Math.max(doc.scrollHeight, document.body.scrollHeight), horizontalOverflow: doc.scrollWidth > W + 2 ? doc.scrollWidth - W : 0, overflowCulprits, sideScrollers, brokenImages },
     type: {
-      families, sizes, sizeCount: sizes.length, notLoaded,
+      families, sizes, sizeCount: sizes.length, notLoaded, tofu,
       measureChars: longest ? Math.round(longest.w / (longest.size * 0.5)) : null,
       small: small.map((t) => ({ text: t.text.slice(0, 32), at: pathOf(t.el), size: t.size })),
     },

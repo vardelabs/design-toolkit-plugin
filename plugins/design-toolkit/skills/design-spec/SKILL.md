@@ -56,7 +56,7 @@ node <skill>/scripts/capture.mjs --url http://localhost:5173/composer --out <scr
 | `--viewport` | `desktop` | `desktop` (1280x800), `narrow` (400x800), or `WIDTHxHEIGHT`. Repeat for several. |
 | `--theme` | each mode the app ships | `light` or `dark`. Repeat to pick. Each theme is a separate shot. A mode the app does not ship fails. |
 | `--selector` | whole viewport | Crop to this element plus `--margin` (default 96px). Repeat it to crop to the union of several elements, for example a dialog and a menu that opens past its edge. |
-| `--theme-toggle` | none | The app's own theme control, clicked to reach its other mode, for an app whose dark mode is a setting it saves rather than the system setting. Repeat it for a control inside a menu: each is clicked in order. |
+| `--theme-toggle` | none | The app's own theme control, clicked to reach its other mode, for an app whose dark mode is a setting it saves rather than the system setting. Repeat it for a control inside a menu: each is clicked in order. The page waits `--settle` before the first click and again after the last, so a control that hydrates late still works. |
 | `--cookies` | none | Path to a JSON file holding an array of CDP cookie objects, for a page behind a sign-in. |
 | `--wait-for` | none | A selector that must exist before the shot. |
 | `--settle` | `300` | Milliseconds to wait after load. |
@@ -70,7 +70,7 @@ It writes `<name>-<viewport>-<theme>.png` at 2x, or at `--scale`, and prints JSO
 The capture rules:
 
 - **Fixed viewports.** Before and after use the same viewport and the same crop.
-- **Only the colour modes the app ships.** Before it shoots, `capture.mjs` loads the page with light and then dark requested. Dark counts only when the page renders dark once dark is requested, or when the app's own control (`--theme-toggle`) switches it. A theme attribute in the markup, or dark rules in a framework's CSS, prove nothing on their own. When the app ships one mode, it shoots that mode only. Never set a theme attribute or class that the app's own code does not set.
+- **Only the colour modes the app ships.** Before it shoots, `capture.mjs` loads the page with light and then dark requested. It reads the rendered pixels, so a theme painted as a gradient or image on a wrapper counts. Dark counts only when the page renders dark once dark is requested, or when the app's own control (`--theme-toggle`) switches it. A theme attribute in the markup, or dark rules in a framework's CSS, prove nothing on their own. When the app ships one mode, it shoots that mode only. Never set a theme attribute or class that the app's own code does not set.
 - **Say which modes you captured.** Every shot carries a `colorModes` field. Copy it into the card or sheet data as it is. Its note prints in the footer, such as "Dark mode: not supported, captured light only." When an app has a dark mode the check missed, find the control that switches it and pass `--theme-toggle`. An app that keeps the choice only in a saved account setting, with no control on the page, shows one mode per sign-in: capture once with a light account's `--cookies` and once with a dark one's, and each run reports the mode it saw.
 - **2x, with room around the content.** A shot keeps enough of the surrounding screen to show where the content sits: the controls beside it and the section it belongs to. It does not need the full window. The default `--margin` gives a `--selector` crop that room; raise it if the neighbours still do not show. Never upscale a shot.
 - **Element shots go through `capture.mjs`.** A browser tool's own element screenshot, such as Playwright's `locator.screenshot`, crops flush to the element with no margin. Do not use one for review material.
@@ -283,6 +283,7 @@ The comment names the before and after commits and says when the data is made up
 | `scripts/lib/sheet-check.mjs` | The self-contained check `bake-sheet.mjs` runs: no relative image, lazy load, or script in the content. |
 | `scripts/open-sheet.sh` | Opens a published sheet once per URL by the reviewer's chosen mode, and always prints its link. |
 | `scripts/lib/color-modes.mjs` | Finds the colour modes a page ships and how to reach each one, shared with `ui-inspect`. |
+| `scripts/lib/png.mjs` | Decodes Chrome's PNG screenshots outside the page, for the colour-mode check and `ui-inspect`. |
 | `scripts/lib/page.mjs` | Viewports, themes, and page setup, shared with `ui-inspect` so both see the same page. |
 | `scripts/lib/launch-browser.mjs` | Picks the browser, retries once with `--no-sandbox` where a Linux host blocks the sandbox, and retries once with a fresh profile when Chrome hangs at start. |
 | `scripts/lib/playwright-chromium.mjs` | Finds a Chromium that Playwright downloaded, for hosts with no installed Chrome. |

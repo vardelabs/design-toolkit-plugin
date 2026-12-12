@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { RULES } from '../skills/design-audit/scripts/lib/lint-rules.mjs';
+import { RULES, SCAN_RULES } from '../skills/design-audit/scripts/lib/lint-rules.mjs';
 import { lint } from '../skills/design-audit/scripts/lint.mjs';
 
 function lintFiles(files, mode = 'app') {
@@ -103,6 +103,97 @@ for (const mode of ['app', 'site']) {
   });
 }
 
+const SERIF_AND_SAGE = { 'type.css': 'h1 { font-family: "Fraunces", serif; }\n.accent { color: #9caf88; }\n' };
+const lookParts = (files) => lintFiles({ ...SERIF_AND_SAGE, ...files }).filter((f) => f.id === 'tasteful-ai-look');
+
+test('a conditional block that closes above an element no longer exempts it', () => {
+  const found = lintFiles({
+    'row.jsx': [
+      '{loading && (',
+      ')}',
+      '<span className="animate-pulse" />',
+      '{online && (',
+      ')}',
+      '<span className="badge">Active</span>',
+    ].join('\n'),
+  });
+  assert.deepEqual(found.filter((f) => ['bounce', 'fake-telemetry'].includes(f.id)).map((f) => `${f.id}:${f.line}`), ['bounce:3', 'fake-telemetry:6']);
+});
+
+test('a closing tag above releases only the block it closes', () => {
+  const stillOpen = [
+    '<div v-if="loading"><span>\n</span>\n<span class="animate-pulse" />\n',
+    '<button><span>\n</span>\n<span className="badge">Active</span>\n',
+    '{loading && (\n</p>\n<span className="animate-pulse" />\n',
+  ];
+  for (const text of stillOpen) {
+    const found = lintFiles({ 'row.vue': text });
+    assert.deepEqual(ids(found).filter((id) => ['bounce', 'fake-telemetry'].includes(id)), [], text);
+  }
+  const closed = lintFiles({ 'row.vue': '<div v-if="loading"><span>\n</span></div>\n<span class="animate-pulse" />\n{#if busy}\n{/if}\n<span class="animate-ping" />\n' });
+  assert.deepEqual(closed.filter((f) => f.id === 'bounce').map((f) => f.line), [3, 6]);
+  const voidChild = lintFiles({ 'row.vue': '<div v-if="loading"><img src="a.png">\n</div>\n<span class="animate-pulse" />\n' });
+  assert.deepEqual(voidChild.filter((f) => f.id === 'bounce').map((f) => f.line), [3]);
+});
+
+test('fake-telemetry counts a link or button above only while it is open', () => {
+  const closedAbove = lintFiles({ 'nav.jsx': '<a href="/">Home</a>\n<span className="badge">Active</span>\n' });
+  const openAbove = lintFiles({ 'nav.jsx': '<a href="/status">\n<span className="badge">Active</span>\n</a>\n' });
+  assert.deepEqual(closedAbove.filter((f) => f.id === 'fake-telemetry').map((f) => f.line), [2]);
+  assert.deepEqual(ids(openAbove).filter((id) => id === 'fake-telemetry'), []);
+  const openWithChild = lintFiles({ 'nav.jsx': '<button><Icon />\n<span className="badge">Active</span>\n</button>\n<a href="/"><b>Home</b>\n<span className="badge">Online</span>\n</a>\n' });
+  assert.deepEqual(ids(openWithChild).filter((id) => id === 'fake-telemetry'), []);
+});
+
+test('tasteful-ai-look reads a cream ground only from a background', () => {
+  assert.deepEqual(lookParts({ 'dark.css': 'body { background: #1c1917; color: #fbf9f5; }\n:root { --cream: #fbf9f5; }\n' }), []);
+  const jsxStyles = [
+    "<main style={{ backgroundColor: '#111', color: '#fbf9f5' }}>\n",
+    "<main style={{ background: theme.dark, color: '#fbf9f5' }}>\n",
+    "const vars = { '--page-bg': '#111', 'color': '#fbf9f5' };\n",
+  ];
+  for (const text of jsxStyles) assert.deepEqual(lookParts({ 'dark.jsx': text }), [], text);
+  const asBackground = [
+    '.page { background-color: #fbf9f5; }\n',
+    ':root { --page-bg: #fbf9f5; }\n',
+    ':root { --surface: #fbf9f5; }\n',
+    '<main class="bg-cream">\n',
+    ':root { --cream: #fbf9f5; }\nbody { background: var(--cream); }\n',
+    '$page-bg: #fbf9f5;\n',
+    '.hero { background: url(a.png), #fbf9f5; }\n',
+    "<main style={{ backgroundColor: '#fbf9f5' }}>\n",
+    '<main style={{ "background": "#fbf9f5" }}>\n',
+    "<main style={{ 'backgroundColor': '#fbf9f5' }}>\n",
+  ];
+  for (const text of asBackground) assert.equal(lookParts({ 'ground.css': text }).length, 3, text);
+});
+
+test('tasteful-ai-look skips block-comment inner lines and trailing comments', () => {
+  const ground = { 'ground.css': ':root { --ground: #fbf9f5; }\n' };
+  const serifInBlock = lintFiles({ ...ground, 'type.css': '/*\n  Fraunces was the old display face\n*/\nh1 { font-family: Inter; }\n.accent { color: #9caf88; }\n' });
+  const accentTrailing = lintFiles({ ...ground, 'type.css': 'h1 { font-family: "Fraunces"; }\n.accent { color: #333; } /* not #9caf88 */\na { color: #333; } // was #c15f3c\n' });
+  assert.deepEqual(ids([...serifInBlock, ...accentTrailing]).filter((id) => id === 'tasteful-ai-look'), []);
+  const afterBlock = lintFiles({ ...ground, 'type.css': '/* display face */ h1 { font-family: "Fraunces"; }\n.accent { color: #9caf88; } // brand\na { background: url(https://example.com/x.png); }\n' });
+  assert.equal(afterBlock.filter((f) => f.id === 'tasteful-ai-look').length, 3);
+  for (const quoted of ['<input accept="audio/*, image/*" />', "const glob = 'src/ /*.css';", 'const re = "a //b";']) {
+    const found = lintFiles({ ...ground, 'form.jsx': `${quoted}\n<h1 style={{ fontFamily: "Fraunces" }} className="text-[#9caf88]">Hi</h1>\n` });
+    assert.equal(found.filter((f) => f.id === 'tasteful-ai-look').length, 3, quoted);
+  }
+  const slashesInBlock = lintFiles({ ...ground, 'type.css': '/* see a // b */ h1 { font-family: "Fraunces"; }\n.accent { color: #9caf88; }\n' });
+  assert.equal(slashesInBlock.filter((f) => f.id === 'tasteful-ai-look').length, 3);
+  const globInString = lintFiles({ ...ground, 'form.jsx': '<input accept="image/*" />\n<h1 style={{ fontFamily: "Fraunces" }} className="text-[#9caf88]">Hi</h1>\n' });
+  assert.equal(globInString.filter((f) => f.id === 'tasteful-ai-look').length, 3);
+});
+
+test('tasteful-ai-look reads rust only as a colour token, never a language class', () => {
+  const type = { 'type.css': 'h1 { font-family: "Fraunces"; }\n' };
+  const ground = { 'ground.css': ':root { --ground: #fbf9f5; }\n' };
+  assert.deepEqual(lintFiles({ ...type, ...ground, 'code.css': 'pre.language-rust { padding: 8px; }\n' }).filter((f) => f.id === 'tasteful-ai-look'), []);
+  for (const token of [':root { --color-rust: #b7410e; }\n', '<a class="text-rust">\n']) {
+    assert.equal(lintFiles({ ...type, ...ground, 'accent.css': token }).filter((f) => f.id === 'tasteful-ai-look').length, 3, token);
+  }
+});
+
 test('bounce passes a pulse that shows only while something is in flight, and nothing else', () => {
   const found = lintFiles({
     'row.jsx': [
@@ -124,12 +215,43 @@ test('every new rule answers fast on long near-miss lines', () => {
     `"${'absolute -top-2 rounded-full '.repeat(200)}`,
     `${'.panel-card .x '.repeat(300)}`,
   ];
-  for (const rule of RULES.filter((r) => ['fake-telemetry', 'card-inception'].includes(r.id))) {
-    for (const line of near) {
+  const nearPalette = [
+    `${'-'.repeat(2000)}`,
+    `${'--x-'.repeat(500)}`,
+    `${'background:'.repeat(180)}`,
+    `${'bg-['.repeat(500)}`,
+    `${'<a '.repeat(600)}`,
+    `)${' '.repeat(20000)}x`,
+    `${'"a'.repeat(1000)}`,
+    `${', a'.repeat(700)}`,
+    `${'background: x, '.repeat(150)}`,
+  ];
+  // Backtracking is the same on every run, so the fastest of three filters out a loaded host and keeps a real stall.
+  const timed = (name, check, line) => {
+    const runs = [0, 1, 2].map(() => {
       const started = process.hrtime.bigint();
-      rule.re.test(line);
-      const ms = Number(process.hrtime.bigint() - started) / 1e6;
-      assert.ok(ms < 50, `${rule.id} took ${ms.toFixed(1)} ms on: ${line.slice(0, 60)}`);
+      check(line);
+      return Number(process.hrtime.bigint() - started) / 1e6;
+    });
+    const ms = Math.min(...runs);
+    assert.ok(ms < 50, `${name} took ${ms.toFixed(1)} ms on: ${line.slice(0, 60)}`);
+  };
+  for (const rule of RULES.filter((r) => ['fake-telemetry', 'card-inception', 'bounce'].includes(r.id))) {
+    for (const line of [...near, ...nearPalette]) {
+      timed(rule.id, (text) => rule.re.test(text), line);
+      if (rule.unlessAbove) timed(`${rule.id} above`, (text) => rule.unlessAbove.test(text), line);
     }
+  }
+  // Padding past the long-line guard keeps the line rules off, so this times only the block tracking above.
+  for (const line of [...near, ...nearPalette].map((text) => text.padEnd(2001))) {
+    timed('open blocks above', (text) => lintFiles({ 'long.jsx': `${text}\n${text}\n<span class="animate-pulse" />\n` }), line);
+  }
+  const commented = '/* x */ '.repeat(5000);
+  timed('comment stripping', (text) => lintFiles({ 'min.css': `${text}\n` }), commented);
+  for (const quotes of ['"\\'.repeat(20000), "'\\".repeat(20000), '"\\"'.repeat(14000)]) {
+    timed('string skipping', (text) => lintFiles({ 'min.js': `${text}\n` }), quotes);
+  }
+  for (const [part, find] of Object.entries(SCAN_RULES.find((r) => r.id === 'tasteful-ai-look').parts)) {
+    for (const line of [...near, ...nearPalette]) timed(`tasteful-ai-look ${part}`, find, line);
   }
 });

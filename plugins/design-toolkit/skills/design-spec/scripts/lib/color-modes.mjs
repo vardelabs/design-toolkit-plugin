@@ -2,13 +2,32 @@
 // The rendered page decides: a theme attribute in the markup, or dark rules in a framework's CSS, prove
 // nothing unless something the app runs puts them in force.
 import { openPage, preparePage } from './page.mjs';
+import { decodePng } from './png.mjs';
 
 const MODES = ['light', 'dark'];
+const GRID = [0.2, 0.5, 0.8];
+const GRID_SHOT_SCALE = 0.25;
+// 0.18 is the luminance of a mid grey (L* 50).
+const MID_GREY = 0.18;
 
-// Runs in the page: the mode the page reads as, the root's own colours, and the stylesheet scan that explains
-// the verdict. The mode is the ground under a grid of points, since an app may paint its theme on a wrapper
-// and leave <body> white.
-function modeAndScan() {
+const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+
+// The mode is read from rendered pixels under a grid of points, since an app may paint its theme on a wrapper,
+// as a colour, a gradient, an image or a layer that takes no pointer events, and leave <body> white.
+async function renderedMode(page, viewport) {
+  const shot = decodePng(await page.screenshot({ format: 'png', clip: { x: 0, y: 0, width: viewport.width, height: viewport.height, scale: GRID_SHOT_SCALE } }));
+  const pixelAt = (fx, fy) => {
+    const i = (Math.floor(shot.height * fy) * shot.width + Math.floor(shot.width * fx)) * shot.channels;
+    return [shot.pixels[i], shot.pixels[i + 1], shot.pixels[i + 2]];
+  };
+  const points = GRID.flatMap((fx) => GRID.map((fy) => pixelAt(fx, fy)));
+  const darkPoints = points.filter((p) => luminance(p) < MID_GREY).length;
+  return darkPoints > points.length / 2 ? 'dark' : 'light';
+}
+
+// Runs in the page: the root's own colours, and the stylesheet scan that explains the verdict.
+function rootAndScan() {
   // A computed colour keeps its own syntax (oklch, color-mix), so a canvas pixel turns each into sRGB.
   const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   const toRgb = (colour) => {
@@ -21,19 +40,12 @@ function modeAndScan() {
     return a > 127 ? [r, g, b] : null;
   };
   const opaque = (node) => toRgb(getComputedStyle(node).backgroundColor);
-  const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
   // The canvas takes the root's background, else <body>'s, which spreads past a short body to the whole
   // window, else the colour-scheme's default.
   const root = document.documentElement;
   const canvasIsDark = (scheme) => /\bdark\b/.test(scheme) && (!/\blight\b/.test(scheme) || matchMedia('(prefers-color-scheme: dark)').matches);
   const canvas = opaque(root) || (document.body && opaque(document.body))
     || (canvasIsDark(getComputedStyle(root).colorScheme) ? [0, 0, 0] : [255, 255, 255]);
-  const groundAt = (x, y) => document.elementsFromPoint(x, y).filter((n) => n !== root && n !== document.body).map(opaque).find(Boolean) || canvas;
-  const points = [0.2, 0.5, 0.8].flatMap((fx) => [0.2, 0.5, 0.8].map((fy) => groundAt(innerWidth * fx, innerHeight * fy)));
-  // 0.18 is the luminance of a mid grey (L* 50).
-  const darkPoints = points.filter((p) => luminance(p) < 0.18).length;
-  const mode = darkPoints > points.length / 2 ? 'dark' : 'light';
   // Only <html> and <body>: their colours hold still between loads, where ads and live content do not.
   const rootPaint = [root, document.body].filter(Boolean).map((n) => {
     const style = getComputedStyle(n);
@@ -46,7 +58,6 @@ function modeAndScan() {
     .map((image) => (/gradient\(/.test(image) ? image.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|hwb|color)\([^()]*\)/g) || [] : []))
     .find((stops) => stops.length)?.map(toRgb).filter(Boolean);
   const rootGround = gradientStops?.length ? gradientStops : [canvas];
-  const rootLightness = rootGround.reduce((sum, c) => sum + luminance(c), 0) / rootGround.length;
 
   const dark = /prefers-color-scheme\s*:\s*dark/;
   const scan = { rules: 0, unreadable: 0 };
@@ -69,7 +80,7 @@ function modeAndScan() {
     }
   };
   [...document.styleSheets].forEach(visit);
-  return { mode, rootPaint, rootLightness, scan };
+  return { rootPaint, rootGround, scan };
 }
 
 // A page can keep a dark hero over the first screen in both modes, so a root that turns darker also counts. Only
@@ -83,7 +94,9 @@ async function readPage(browser, opts, viewport, look) {
   const page = await openPage(browser, { width: viewport.width, height: viewport.height, dsf: 1 });
   try {
     await preparePage(page, opts, look);
-    return await page.eval(modeAndScan);
+    const { rootPaint, rootGround, scan } = await page.eval(rootAndScan);
+    const rootLightness = rootGround.reduce((sum, c) => sum + luminance(c), 0) / rootGround.length;
+    return { mode: await renderedMode(page, viewport), rootPaint, rootLightness, scan };
   } finally {
     await page.close();
   }

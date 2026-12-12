@@ -1,6 +1,6 @@
 ---
 name: ui-inspect
-description: Measures an app screen in a real headless browser and reports what a reviewer would only catch by eye if a screenshot happened to show it. It checks sideways overflow, text cut off by its box, text covered by another element, low contrast, a font that fell back, broken images, text under 12px, too many type sizes or typefaces, an overlong line, rows that scroll sideways, icons that sit off the middle of the text beside them, and icon-only buttons that sit off the middle of the controls beside them. It runs at the design-spec viewports in each colour mode the app ships, and gives each FAIL and WARN a fix. Use before capturing review material for a UI change, after building or changing an app screen, or on "inspect this screen", "check the UI for overflow", "is anything clipped". Do NOT use for marketing-page art direction, or as a substitute for looking at the shots.
+description: Measures an app screen in a real headless browser and reports what a reviewer would only catch by eye if a screenshot happened to show it. It checks sideways overflow, text cut off by its box, text covered by another element, low contrast, a font that fell back, characters no installed font can draw (tofu), broken images, text under 12px, too many type sizes or typefaces, an overlong line, rows that scroll sideways, icons that sit off the middle of the text beside them, and icon-only buttons that sit off the middle of the controls beside them. It runs at the design-spec viewports in each colour mode the app ships, and gives each FAIL and WARN a fix. Use before capturing review material for a UI change, after building or changing an app screen, or on "inspect this screen", "check the UI for overflow", "is anything clipped". Do NOT use for marketing-page art direction, or as a substitute for looking at the shots.
 ---
 
 # UI Inspect
@@ -48,6 +48,7 @@ Exit 0 means no FAIL, exit 1 means at least one FAIL, and exit 2 means the run i
 | `contrast` | FAIL under 3:1, else WARN | Text below 4.5:1, or 3:1 for large text. A translucent background tint or text colour is laid over what is behind it first, so the ratio is the one a person sees. Disabled controls are exempt, as in WCAG. Text over an image is left to the eye. |
 | `broken-image` | FAIL | An image that failed to load. |
 | `font-count` | FAIL over 3, WARN at 3 | Typefaces in use. |
+| `tofu` | FAIL | A character that no font on the host can draw, so it renders as an empty box, such as an emoji on a host with no colour emoji font. Each character is drawn in the page in its element's font and compared with the nearest unassigned codepoint, which no font covers and which a host that draws a missing glyph per Unicode block draws the same way. |
 | `font-fallback` | WARN | A named typeface that renders as a fallback, measured in the page, so a face installed on the host counts as loaded. |
 | `small-text` | WARN | Text under 12px. |
 | `size-count` | WARN | More than nine font sizes. |

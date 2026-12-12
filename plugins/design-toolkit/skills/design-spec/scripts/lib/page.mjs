@@ -84,7 +84,11 @@ export async function preparePage(page, opts, look) {
     await waitForSelector(page, opts.waitFor, '--wait-for');
     if (opts.resumeHold) await opts.resumeHold(page);
   }
+  // A server-rendered control can exist before hydration gives it a click handler, so the page settles before
+  // the click as well as after it.
   if (look.toggle) {
+    await sleep(opts.settleMs);
+    await settleFrame(page);
     if (opts.releaseHold) await opts.releaseHold(page);
     await clickToggles(page, opts.themeToggles);
   }

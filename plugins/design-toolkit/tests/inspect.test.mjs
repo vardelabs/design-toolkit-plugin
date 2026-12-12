@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -30,6 +30,7 @@ const BROKEN = `<!doctype html><html><head><style>
   <p class="row" style="font-family: monospace">Monospace words for the count</p>
   <p class="row" style="font-family: cursive">Cursive words for the count</p>
   <p class="row" style="font-family: Ghost, sans-serif">Words set in a face that never loads</p> <!-- font-fallback -->
+  <p class="row">A reserved plane, which no font covers: \u{40000}</p>                      <!-- tofu -->
   <p class="row" style="font-size: 10px">3</p>                                      <!-- small-text -->
   <p class="row">${[13, 14, 15, 17, 18, 19, 20, 21, 22].map((s) => `<span style="font-size:${s}px">Size</span>`).join(' ')}</p> <!-- size-count -->
   <p class="row" style="width: 1100px">${LONG}</p>                                           <!-- measure -->
@@ -436,6 +437,23 @@ test('every kept rule fires on the broken fixture, and a FAIL exits 1', { skip: 
   const { status, report } = inspect(page(BROKEN), '--viewport', 'desktop', '--theme', 'light');
   assert.equal(status, 1);
   assert.deepEqual([...new Set(report.findings.map((f) => f.id))].sort(), [...RULE_IDS].sort());
+});
+
+// Fontconfig reads only the DejaVu folder, so the host has no emoji font, as on a bare Linux server.
+const DEJAVU = '/usr/share/fonts/truetype/dejavu';
+const NO_EMOJI_HOST = process.platform === 'linux' && existsSync(DEJAVU) ? false : 'needs Linux fontconfig and DejaVu';
+
+test('an emoji on a host with no emoji font is a tofu FAIL, and a covered accent is not', { skip: NO_CHROME || NO_EMOJI_HOST }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-inspect-fonts-'));
+  writeFileSync(join(dir, 'fonts.conf'), `<?xml version="1.0"?><fontconfig><dir>${DEJAVU}</dir><cachedir>${join(dir, 'cache')}</cachedir></fontconfig>`);
+  const emoji = page('<!doctype html><body style="font: 16px sans-serif"><ul class="tasks"><li><span class="icon">\u{1F680}</span> Launch the café</li></ul></body>');
+  const run = spawnSync(process.execPath, [INSPECT, '--url', emoji, '--json', '--viewport', 'desktop', '--theme', 'light'], { encoding: 'utf8', env: { ...process.env, FONTCONFIG_FILE: join(dir, 'fonts.conf') } });
+  assert.equal(run.status, 1, run.stderr);
+  const [tofu, ...others] = JSON.parse(run.stdout).findings;
+  assert.deepEqual(others, []);
+  assert.equal(tofu.id, 'tofu');
+  assert.equal(tofu.level, 'FAIL');
+  assert.match(tofu.message, /: \u{1F680} in "\u{1F680}" \(ul\.tasks > li > span\.icon\)$/u);
 });
 
 test('a clean screen stays quiet at both viewports and both themes', { skip: NO_CHROME }, () => {
