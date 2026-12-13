@@ -114,6 +114,7 @@ It steps the page through time, never in real time, so every frame lands at its 
 
 It writes `<name>.gif` and `<name>.mp4`, with each colour mode the app ships side by side, light on the left, and `<name>-strip-<theme>.png`, the key frames left to right. `--close-up` adds the same set as `<name>-close`. Each frame is a fresh paint at 2x, and nothing is upscaled. It prints JSON with each file, the crop, `colorModes`, `brokenImages`, and `pageErrors`; treat any broken image or page error as a failed capture.
 
+- **Check app motion before you record it.** On an app screen, hold each animated state to `design-toolkit:ui-motion`: whether it should move at all, its easing and duration, and its transform origin. Fix what fails first, and say in the look-for line what the motion should show.
 - **Reduced motion is its own state.** When the app changes its motion under reduced motion, put that state in the inventory and record it with `--reduced-motion`. An app that stops the motion shows a still clip; say so in its look-for line.
 - **Before and after.** Record `main` with the same arguments and `--name <state>-before`.
 - **Keep clips small.** A clip is for one element or one panel. Crop tight with `--selector`, and keep it to one cycle. The sheet carries each GIF inline, inside its 12 MB bake limit.

@@ -30,3 +30,12 @@ Four checks take their ideas from birep's gist "LLM UI Smells & How to Avoid The
 
 **Original work:** https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb
 **Author:** birep
+
+## emil-design-eng
+
+`skills/ui-motion/SKILL.md` is adapted from Emil Kowalski's `emil-design-eng` skill: its rules for whether to animate, easing and duration, springs, press states, origin-aware popovers, tooltip timing, gestures, and its Before, After, Why review format, rewritten in our own words for application UI.
+
+**Original work:** https://github.com/emilkowalski/skills
+**Author:** Emil Kowalski
+**License:** MIT, in `skills/ui-motion/LICENSE`
+**What changed:** `skills/ui-motion/UPSTREAM`

@@ -95,13 +95,21 @@ function stringEnd(line, start) {
   return -1;
 }
 
-// A marker counts only at a line start or after a space or punctuation, so `https://` and an unquoted `image/*`
-// stay code.
-function markerAt(line, i) {
+// A media type such as an unquoted `image/*` ends in this word, so its `/*` stays code.
+const MEDIA_TYPE_BEFORE = /(?:^|[^\w-])(?:application|audio|font|image|model|text|video)$/;
+
+// A marker counts after any character outside a string, so a comment glued to a value is cut. The exceptions keep
+// code whole: `//` after `:` or `url(` (a URL, a protocol-relative `url(//...)`), either marker after `\` (a regex
+// literal), and `/*` after a media type. A glued `/*` opens a comment only when a `*/` closes it on the same line,
+// since a glob such as `dist/*` would otherwise hide the rest of the file. `lastClose` is read once per line and
+// the look-behind reads at most 12 characters, so the pass stays linear.
+function markerAt(line, i, lastClose) {
   if (line[i] !== '/' || (line[i + 1] !== '*' && line[i + 1] !== '/')) return '';
   const before = line[i - 1] ?? ' ';
-  const allowed = line[i + 1] === '/' ? /\s/ : /[\s;{}(,>]/;
-  return allowed.test(before) ? line.slice(i, i + 2) : '';
+  if (before === '\\') return '';
+  if (line[i + 1] === '/') return before === ':' || /url\($/i.test(line.slice(Math.max(0, i - 4), i)) ? '' : '//';
+  if (MEDIA_TYPE_BEFORE.test(line.slice(Math.max(0, i - 12), i))) return '';
+  return /[\s;{}(,>]/.test(before) || lastClose > i + 1 ? '/*' : '';
 }
 
 // One pass with no backtracking: a marker inside a string stays text, and a quote with no partner on the line stops
@@ -115,6 +123,7 @@ function stripComments(line, inBlock) {
   }
   let code = '';
   const unclosed = new Set();
+  const lastClose = line.lastIndexOf('*/');
   QUOTE_OR_SLASH.lastIndex = at;
   for (let found = QUOTE_OR_SLASH.exec(line); found; found = QUOTE_OR_SLASH.exec(line)) {
     const i = found.index;
@@ -124,7 +133,7 @@ function stripComments(line, inBlock) {
       else QUOTE_OR_SLASH.lastIndex = end;
       continue;
     }
-    const marker = markerAt(line, i);
+    const marker = markerAt(line, i, lastClose);
     if (marker === '//') return { code: code + line.slice(at, i), inBlock: false };
     if (marker !== '/*') continue;
     code += line.slice(at, i);

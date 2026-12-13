@@ -1,0 +1,7 @@
+repo: https://github.com/emilkowalski/skills
+sha: 8191efe18fc813cc77854c0b7dc10960d18130fa
+date: 2026-12-10
+license: MIT (LICENSE in this folder)
+files: skills/emil-design-eng/SKILL.md -> SKILL.md (adapted, rewritten in our own words), LICENSE -> LICENSE (verbatim)
+changed: scoped to application UI; rules that site-taste's references/motion.md already holds (the four questions, easing tokens, reduced motion, compositor-only properties, the hover media query) are linked, not restated; upstream's three curves replaced by motion.md's tokens, keeping only the drawer curve; checklist rows that design-audit lints point to its rule ids; review table rows gain a location; flick velocity is measured over the last moves before release, not over the whole drag; the copied tab row is made inert and hidden from assistive technology; stagger applies only to a group that may animate
+left out: the initial-response line and persona, the philosophy sections (taste, unseen details, beauty as leverage), the Sonner principles except cohesion, the 3D transform and orbit recipe, image reveal on scroll and comparison slider (marketing technique), the device-testing setup steps, the links to other skills in the upstream repo

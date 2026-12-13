@@ -52,7 +52,7 @@ Keep the list in the fix order, which `audit.mjs` already applies to its own fin
 5. **imagery**: weak pictures, emoji as icons, broken images.
 6. **colour**: contrast, accent discipline.
 7. **detail**: states, focus, alerts, dead links, layers.
-8. **motion**: last.
+8. **motion**: last. The linter finds only the tells a source line shows. On an app screen, also judge the motion that a line does not show (an animation on a keyboard action, a long duration, a popover that scales from its centre, a tooltip that waits each time) by `design-toolkit:ui-motion`, and give the fix in its Before, After, Why form.
 
 Then present it through design-spec. Fill the card with design-spec's `scripts/fill.mjs`, never by writing `.html` with an editor tool:
 

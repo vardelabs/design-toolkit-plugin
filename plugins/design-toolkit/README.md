@@ -1,8 +1,8 @@
 # Design Toolkit
 
-**Version:** 0.23.0 | **Status:** Beta | **Author:** Varde Labs
+**Version:** 0.24.0 | **Status:** Beta | **Author:** Varde Labs
 
-Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, `design-system-doc` writes a repo's `DESIGN.md` from its real tokens, and `draw-icons` draws custom SVG icon sets fitted to a product.
+Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, `design-system-doc` writes a repo's `DESIGN.md` from its real tokens, `draw-icons` draws custom SVG icon sets fitted to a product, and `ui-motion` sets how app interactions move.
 
 ## Install
 
@@ -20,6 +20,7 @@ See the repository README.
 | `site-taste` | Building, redesigning, or restyling a landing page, marketing site, portfolio, product page, or one-pager, including one that "looks AI-made" and should be rebuilt; a report-only ask goes to `design-audit` | Art direction for marketing pages, vendored from taste-skill v2. Deals a researched direction from a library of studied sites, writes the copy deck before markup, gates the page with its own linter and real-browser inspector, and runs a screenshot critique loop. |
 | `design-system-doc` | "Write a DESIGN.md", "document this repo's design system", screens that keep drifting | Writes a repo-level `DESIGN.md` that every UI session reads first: tokens with light and dark values, type scale, spacing, component rules, measured rules named by their ui-inspect rule, and banned patterns. A script reads the repo's custom properties and token JSON and cites each value to `file:line`; each gap becomes an open question, never an invented value. Adds a pointer line to the repo's `CLAUDE.md`. |
 | `draw-icons` | New or redrawn icons, icons in a named style or mood, own icons in place of an icon library, "add an icon for X" | Draws custom SVG icons, one or a full set, fitted to the product's type, corners, surfaces and density, or to the project's own icons. Settles the style's rules first and keeps them in a project `ICONS.md`, renders each icon on a contact sheet at display size before reporting it, and wires the icons in with `currentColor` and a fillable body. Vendored from ronykax/skills. |
+| `ui-motion` | Building or reviewing how an app component moves or answers a press, hover, or drag, "should this animate", "review the animations" | Rules for motion in application UI: whether an element animates at all (by how often the user sees it), easing and duration, springs, press states, popovers that open from their trigger, tooltip timing, and gestures. Reviews motion code as a Before, After, Why table. Adapted from Emil Kowalski's emil-design-eng skill. |
 
 ### Routing
 
@@ -27,6 +28,7 @@ See the repository README.
 - **App screens go to `design-spec` and `ui-inspect`.** Dashboards, settings, forms, and other product UI are not marketing pages. `site-taste` states this in its description and does not fire on them.
 - **CSS technique goes to `css-toolkit:good-css`.** good-css owns how to write the CSS: layout methods, cascade, tokens in code. `site-taste` owns art direction: what the page says, how it is composed, its type, palette, and pictures.
 - **House rules and brand devices.** The `site-taste` house rules ban eyebrow labels, monospace, numbered lists of sections, thin rules, gradients, resting shadows, and some palettes. When a brand's own guide uses one of these on purpose, pass that rule to the inspector with `--allow <rule>` and say why in the review.
+- **App motion goes to `ui-motion`; marketing motion goes to `site-taste`.** `site-taste`'s `references/motion.md` holds the rules both share, and `ui-motion` links to it and adds what an app needs. design-audit lints the motion tells a source line shows and sends the judged checks to `ui-motion`.
 - **Icons go to `draw-icons`; icon alignment goes to `ui-inspect`.** draw-icons makes the SVGs. ui-inspect measures where they sit on a rendered screen. Brand logos stay official marks and are never redrawn.
 - **`scripts/assets.mjs` calls external APIs.** It searches open collections (Openverse, Wikimedia Commons, museum and archive APIs) and downloads the pictures it picks. Run it only where the host may make those calls.
 
@@ -59,6 +61,8 @@ See the repository README.
 Four smells come from birep's gist [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb): the `fake-telemetry`, `card-inception`, and `tasteful-ai-look` rules in design-audit, clean-copy's rung on copy that describes the system, and site-taste's judged house rules. The ideas are the gist's; the prose, patterns, and fixtures are ours, with a few short example strings quoted from it. `NOTICE.md` holds the credit.
 
 `skills/draw-icons/` is vendored from [ronykax/skills](https://github.com/ronykax/skills) under the Apache License 2.0: `SKILL.md`, `references/styles.md`, and `scripts/` with its lockfile, byte-identical except one added sentence in the `SKILL.md` frontmatter description. Its `LICENSE` holds the license, `NOTICE.md` the credit, and its `UPSTREAM` lists what was taken, changed, and left out. To re-sync it, copy the files its `UPSTREAM` lists from the new commit, keep the frontmatter description's added sentence, and update the pin in `UPSTREAM` and the file hashes in `tests/draw-icons.test.mjs`.
+
+`skills/ui-motion/SKILL.md` is adapted from Emil Kowalski's [emilkowalski/skills](https://github.com/emilkowalski/skills) `emil-design-eng` skill under the MIT License, rewritten in our own words for application UI. Its `LICENSE` holds the notice and its `UPSTREAM` records the pinned commit and what was taken, changed, and left out.
 
 To re-sync, copy the files `skills/site-taste/UPSTREAM` lists from the new commit's `skills/taste-skill/` over `skills/site-taste/`, keeping its frontmatter, and copy `scripts/lib/cdp.mjs` to design-spec too. Carry any fixes in the inspector's probe and rules, and in the linter, its rules, and `tells.md`, over to ui-inspect and design-audit by hand, and any fixes in the type, colour, and layout references and `stitch-skill` over to design-system-doc's `laws.md`. Update the five `UPSTREAM` files, and run the tests.
 
