@@ -1,6 +1,6 @@
 # Design Toolkit
 
-**Version:** 0.24.0 | **Status:** Beta | **Author:** Varde Labs
+**Version:** 0.24.1 | **Status:** Beta | **Author:** Varde Labs
 
 Design review tooling for UI work: `design-spec` makes the review material, `ui-inspect` measures the screen first, `design-audit` lists what is generic or broken on an existing screen, `clean-copy` cuts interface copy that should not exist, `design-system-sync` republishes a repo's Design System library after a merge, `site-taste` gives marketing pages an art direction, `design-system-doc` writes a repo's `DESIGN.md` from its real tokens, `draw-icons` draws custom SVG icon sets fitted to a product, and `ui-motion` sets how app interactions move.
 
@@ -52,7 +52,7 @@ See the repository README.
 
 `skills/design-audit/scripts/lint.mjs`, its rules, and `references/tells.md` are adapted from the same commit's linter, tells registry, and redesign skill; that folder's `UPSTREAM` lists what changed. `skills/ui-inspect/scripts/lib/probe.mjs` and `rules.mjs` are adapted from the same commit's inspector, under the same license; that folder's `UPSTREAM` lists what changed.
 
-`skills/site-taste/` is vendored from the same repo and commit under the same license: `SKILL.md`, `references/`, `library/`, `scripts/`, and `assets/base.css` and `assets/base.js`, byte-identical except the `SKILL.md` frontmatter and a table of three judged house rules. Its `LICENSE` holds the notice and its `UPSTREAM` lists what was taken, changed, and left out. Its `scripts/lib/cdp.mjs` is the same file as design-spec's copy, and a test fails when the two differ.
+`skills/site-taste/` is vendored from the same repo and commit under the same license: `SKILL.md`, `references/`, `library/`, `scripts/`, and `assets/base.css` and `assets/base.js`, byte-identical except the `SKILL.md` frontmatter, a table of three judged house rules, and a reduced-motion gate on the press scale in `references/motion.md` and `assets/base.css`. Its `LICENSE` holds the notice and its `UPSTREAM` lists what was taken, changed, and left out. Its `scripts/lib/cdp.mjs` is the same file as design-spec's copy, and a test fails when the two differ.
 
 `skills/design-system-doc/references/laws.md` is adapted from the same commit's type, colour, and layout references and its `stitch-skill`; that folder's `UPSTREAM` lists what changed.
 
@@ -64,7 +64,7 @@ Four smells come from birep's gist [LLM UI Smells](https://gist.github.com/birep
 
 `skills/ui-motion/SKILL.md` is adapted from Emil Kowalski's [emilkowalski/skills](https://github.com/emilkowalski/skills) `emil-design-eng` skill under the MIT License, rewritten in our own words for application UI. Its `LICENSE` holds the notice and its `UPSTREAM` records the pinned commit and what was taken, changed, and left out.
 
-To re-sync, copy the files `skills/site-taste/UPSTREAM` lists from the new commit's `skills/taste-skill/` over `skills/site-taste/`, keeping its frontmatter, and copy `scripts/lib/cdp.mjs` to design-spec too. Carry any fixes in the inspector's probe and rules, and in the linter, its rules, and `tells.md`, over to ui-inspect and design-audit by hand, and any fixes in the type, colour, and layout references and `stitch-skill` over to design-system-doc's `laws.md`. Update the five `UPSTREAM` files, and run the tests.
+To re-sync, copy the files `skills/site-taste/UPSTREAM` lists from the new commit's `skills/taste-skill/` over `skills/site-taste/`, keeping the local changes its `UPSTREAM` lists, and copy `scripts/lib/cdp.mjs` to design-spec too. Carry any fixes in the inspector's probe and rules, and in the linter, its rules, and `tells.md`, over to ui-inspect and design-audit by hand, and any fixes in the type, colour, and layout references and `stitch-skill` over to design-system-doc's `laws.md`. Update the five `UPSTREAM` files, and run the tests.
 
 ## Tests
 

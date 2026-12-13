@@ -173,7 +173,9 @@ the one hero or showcase image.
 
 ```css
 .button { transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) ease, color var(--t-hover) ease; }
-.button:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: no-preference) {
+  .button:active { transform: scale(0.97); }
+}
 .link { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.2em; text-decoration-thickness: 0.07em; transition: text-decoration-color var(--t-hover) ease; }
 @media (hover: hover) and (pointer: fine) {
   .button:hover { background-color: var(--accent-strong); }
