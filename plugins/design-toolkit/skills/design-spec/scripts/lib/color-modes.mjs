@@ -13,17 +13,56 @@ const MID_GREY = 0.18;
 const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 
+// Runs in the page: whether each point shows a picture (an image element, or a background url) and not the ground,
+// read down the stack of elements there to the first one that paints an opaque colour. A translucent shade still
+// lets the picture under it show. The hit test skips a layer that takes no pointer events, so every layer takes them
+// while it runs; the page is closed after this read.
+function mediaAtPoints(points) {
+  const seeThrough = (colour) => {
+    if (colour === 'transparent') return true;
+    const alpha = colour.match(/^rgba\((?:[^,]*,){3}\s*([\d.]+)(%?)\s*\)$/) || colour.match(/\/\s*([\d.]+)(%?)\s*\)$/);
+    return Boolean(alpha) && parseFloat(alpha[1]) < (alpha[2] ? 100 : 1);
+  };
+  // Opacity applies to the whole subtree, so a parent's opacity also lets the layer below show.
+  const composites = (el) => {
+    for (let n = el; n; n = n.parentElement) {
+      const style = getComputedStyle(n);
+      if (parseFloat(style.opacity) < 1 || style.mixBlendMode !== 'normal') return true;
+    }
+    return false;
+  };
+  const paintsPicture = (el) => /^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/.test(el.tagName)
+    || [null, '::before', '::after'].some((pseudo) => /url\(/.test(getComputedStyle(el, pseudo).backgroundImage));
+  const showsMedia = (x, y) => {
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (paintsPicture(el)) return true;
+      if (!seeThrough(getComputedStyle(el).backgroundColor) && !composites(el)) return false;
+    }
+    return false;
+  };
+  const hitEveryLayer = Object.assign(document.createElement('style'), {
+    textContent: '*, *::before, *::after { pointer-events: auto !important; }',
+  });
+  document.documentElement.append(hitEveryLayer);
+  return points.map(([x, y]) => showsMedia(x, y));
+}
+
 // The mode is read from rendered pixels under a grid of points, since an app may paint its theme on a wrapper,
-// as a colour, a gradient, an image or a layer that takes no pointer events, and leave <body> white.
+// as a colour, a gradient, an image or a layer that takes no pointer events, and leave <body> white. A point over a
+// photo shows the photo, not the theme, so only the other points vote, unless every point is over one.
 async function renderedMode(page, viewport) {
   const shot = decodePng(await page.screenshot({ format: 'png', clip: { x: 0, y: 0, width: viewport.width, height: viewport.height, scale: GRID_SHOT_SCALE } }));
   const pixelAt = (fx, fy) => {
     const i = (Math.floor(shot.height * fy) * shot.width + Math.floor(shot.width * fx)) * shot.channels;
     return [shot.pixels[i], shot.pixels[i + 1], shot.pixels[i + 2]];
   };
-  const points = GRID.flatMap((fx) => GRID.map((fy) => pixelAt(fx, fy)));
-  const darkPoints = points.filter((p) => luminance(p) < MID_GREY).length;
-  return darkPoints > points.length / 2 ? 'dark' : 'light';
+  const grid = GRID.flatMap((fx) => GRID.map((fy) => [fx, fy]));
+  const media = await page.eval(mediaAtPoints, grid.map(([fx, fy]) => [viewport.width * fx, viewport.height * fy]));
+  const points = grid.map(([fx, fy]) => pixelAt(fx, fy));
+  const ground = points.filter((_, i) => !media[i]);
+  const voters = ground.length ? ground : points;
+  const darkPoints = voters.filter((p) => luminance(p) < MID_GREY).length;
+  return darkPoints > voters.length / 2 ? 'dark' : 'light';
 }
 
 // Runs in the page: the root's own colours, and the stylesheet scan that explains the verdict.

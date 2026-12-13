@@ -41,6 +41,8 @@ export function judge(m, frames, { allow = [] } = {}) {
   if (m.type.notLoaded.length) add('WARN', 'font-fallback', `Typeface(s) not loaded, so a fallback renders: ${m.type.notLoaded.join(', ')}`, 'Fix the font URL or family name, or the shots show a face the app does not ship.');
   if (m.type.tofu.length) add('FAIL', 'tofu', 'Character(s) no font on this host can draw, shown as empty boxes: ' + quote(m.type.tofu, 4, (t) => `${t.glyphs} in ${named(t)}`),
     'Install a font that covers them where the shots are taken (for emoji, a colour emoji font such as Noto Color Emoji), or ship a web font or an icon for them, so neither the shot nor a person without the font sees boxes.', m.type.tofu);
+  if (m.type.tofuUnchecked) add('WARN', 'tofu', `${m.type.tofuUnchecked} character(s) past the per-screen check limit were not checked for missing glyphs.`,
+    'Leave the checked parts out with --ignore and inspect again to check the rest.');
   if (m.type.sizeCount > 9) add('WARN', 'size-count', `${m.type.sizeCount} font sizes (${m.type.sizes.join(', ')} px).`, 'Map each size onto the type scale; an app screen needs about six.');
   if (m.type.small.length) add('WARN', 'small-text', `${m.type.small.length} text element(s) under 12px: ` + quote(m.type.small, 3, (t) => `${named(t)} ${t.size}px`), 'Nothing meant to be read goes below 12px.', m.type.small);
   if (!narrow && m.type.measureChars > 88) add('WARN', 'measure', `The longest paragraph runs about ${m.type.measureChars} characters per line.`, 'Cap running text at 45 to 75 characters (max-width: 65ch).');

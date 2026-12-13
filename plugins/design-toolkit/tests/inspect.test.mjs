@@ -456,6 +456,28 @@ test('an emoji on a host with no emoji font is a tofu FAIL, and a covered accent
   assert.match(tofu.message, /: \u{1F680} in "\u{1F680}" \(ul\.tasks > li > span\.icon\)$/u);
 });
 
+test('a missing glyph after the first 40 distinct characters of a paragraph is still found', { skip: NO_CHROME }, () => {
+  const accented = [...'àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿāăąćĉċčďđēĕėęě'].slice(0, 45).join('');
+  const { report } = inspect(page(`<!doctype html><body style="font: 16px sans-serif"><p class="long">${accented} \u{40000}</p></body>`),
+    '--viewport', 'desktop', '--theme', 'light');
+  const tofu = report.findings.find((f) => f.id === 'tofu');
+  assert.ok(tofu, JSON.stringify(report.findings));
+  assert.match(tofu.message, /\u{40000} in /u);
+});
+
+test('a page of 5,000 distinct ideographs inspects in about the time of a short page', { skip: NO_CHROME }, () => {
+  // Paragraphs of 40, so a check that reads only each element's first 40 characters still meets all 5,000.
+  const ideographs = Array.from({ length: 125 }, (_, p) => `<p>${Array.from({ length: 40 }, (_, i) => String.fromCodePoint(0x4e00 + (p * 40 + i) * 6)).join('')}</p>`).join('');
+  const timed = (html) => {
+    const started = Date.now();
+    inspect(page(html), '--viewport', 'desktop', '--theme', 'light', '--screens', '0');
+    return Date.now() - started;
+  };
+  const short = timed('<!doctype html><body style="font: 16px sans-serif"><p>Short page</p></body>');
+  const long = timed(`<!doctype html><body style="font: 16px sans-serif">${ideographs}</body>`);
+  assert.ok(long < short + 2500, `5,000 ideographs took ${long} ms, a short page ${short} ms`);
+});
+
 test('a clean screen stays quiet at both viewports and both themes', { skip: NO_CHROME }, () => {
   const { status, report } = inspect(page(CLEAN));
   assert.deepEqual(report.findings, []);

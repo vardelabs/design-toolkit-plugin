@@ -157,6 +157,71 @@ test('a dark mode counts when a hero is dark over the first screen in both modes
   assert.deepEqual(shots.map((s) => s.theme), ['light', 'dark']);
 });
 
+const DARK_PHOTO = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%23141414'/%3E%3C/svg%3E\")";
+
+function assertReadsLightOnly(dir, url) {
+  const shots = capture(['--url', url, '--out', dir, '--viewport', '800x600', '--theme', 'light']);
+  assert.deepEqual(shots.map((s) => s.theme), ['light']);
+  assert.equal(shots[0].colorModes.detail, 'The page reads light with either colour scheme requested.');
+}
+
+test('a light-only page under a dark photo hero reads light, and --theme light captures', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  assertReadsLightOnly(dir, writePage(dir, 'photo-hero.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { height: 70vh; background: ${DARK_PHOTO} center / cover; }
+  </style></head><body><div class="hero"></div><p>Featured articles</p></body></html>`));
+});
+
+test('a dark photo hero under a translucent shade still reads as a photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  assertReadsLightOnly(dir, writePage(dir, 'shaded-hero.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { height: 70vh; background: ${DARK_PHOTO} center / cover; }
+    .shade { height: 100%; background: rgba(0, 0, 0, 0.3); }
+  </style></head><body><div class="hero"><div class="shade"></div></div><p>Featured articles</p></body></html>`));
+});
+
+test('a dark photo hero under a faded or blended overlay still reads as a photo', { skip: NO_CHROME }, () => {
+  for (const [name, overlay] of [['faded', 'opacity: 0.5'], ['inherited', ''], ['blended', 'mix-blend-mode: multiply']]) {
+    const dir = workdir();
+    const wrap = name === 'inherited' ? 'opacity: 0.6;' : '';
+    assertReadsLightOnly(dir, writePage(dir, `${name}-overlay.html`, `<!doctype html><html><head><style>
+      body { margin: 0; background: #fff; }
+      .hero { position: relative; height: 70vh; background: ${DARK_PHOTO} center / cover; }
+      .wrap { position: absolute; inset: 0; ${wrap} }
+      .overlay { height: 100%; background: #333; ${overlay} }
+    </style></head><body><div class="hero"><div class="wrap"><div class="overlay"></div></div></div><p>Featured articles</p></body></html>`));
+  }
+});
+
+test('a dark photo painted on <html> reads as a photo beside a light column with no blue', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  assertReadsLightOnly(dir, writePage(dir, 'root-photo.html', `<!doctype html><html><head><style>
+    html { background: ${DARK_PHOTO} center / cover; }
+    body { margin: 0; }
+    main { width: 50%; min-height: 100vh; margin: 0 auto; background: #ff0; }
+  </style></head><body><main><p>Featured articles</p></main></body></html>`));
+});
+
+test('a dark photo on a layer that takes no pointer events reads as a photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  assertReadsLightOnly(dir, writePage(dir, 'inert-photo.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { position: relative; height: 70vh; }
+    .photo { position: absolute; inset: 0; pointer-events: none; background: ${DARK_PHOTO} center / cover; }
+  </style></head><body><div class="hero"><div class="photo"></div></div><p>Featured articles</p></body></html>`));
+});
+
+test('a dark photo painted by ::before reads as a photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  assertReadsLightOnly(dir, writePage(dir, 'pseudo-photo.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { position: relative; height: 70vh; }
+    .hero::before { content: ''; position: absolute; inset: 0; background: ${DARK_PHOTO} center / cover; }
+  </style></head><body><div class="hero"></div><p>Featured articles</p></body></html>`));
+});
+
 test('a dark mode painted as a gradient on <body> counts', { skip: NO_CHROME }, () => {
   const dir = workdir();
   const url = writePage(dir, 'gradient.html', `<!doctype html><html><head><style>

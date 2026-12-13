@@ -185,6 +185,33 @@ test('tasteful-ai-look skips block-comment inner lines and trailing comments', (
   assert.equal(globInString.filter((f) => f.id === 'tasteful-ai-look').length, 3);
 });
 
+test('tasteful-ai-look cuts a comment glued to a value and keeps URLs whole', () => {
+  const look = (files) => lintFiles(files).filter((f) => f.id === 'tasteful-ai-look');
+  const serif = { 'ground.css': ':root { --ground: #fbf9f5; }\nh1 { font-family: "Fraunces"; }\n' };
+  for (const glued of ['.accent { color: #333/* old #9caf88 */; }\n', 'const accent = "#333";// #9caf88\n', 'const x = fn(// #9caf88\n']) {
+    assert.deepEqual(look({ ...serif, 'accent.css': glued }), [], glued);
+  }
+  const accent = '.accent { color: #9caf88; }\n';
+  for (const url of ['a { background: url(https://example.com/x.png); }', 'a { background: url(//cdn.example.com/x.png); }',
+    'const re = /\\//;', 'const kinds = [image/*];']) {
+    assert.equal(look({ ...serif, 'kept.css': `${url} ${accent}` }).length, 3, url);
+  }
+});
+
+test('tasteful-ai-look keeps reading after a glob or a regex class with no comment end on its line', () => {
+  const serif = { 'ground.css': ':root { --ground: #fbf9f5; }\nh1 { font-family: "Fraunces"; }\n' };
+  const accent = '.accent { color: #9caf88; }\n';
+  const cases = {
+    'fence.mdx': '```sh\nrm -rf dist/*\n```\n<p style={{ color: "#9caf88" }}>Hi</p>\n',
+    'prose.mdx': 'Delete dist/* first.\n<p style={{ color: "#9caf88" }}>Hi</p>\n',
+    'code.html': `<p><code>src/*</code> matches</p>\n<style>${accent}</style>\n`,
+    'class.js': `const re = /[/*]/;\nconst css = \`${accent}\`;\n`,
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    assert.equal(lintFiles({ ...serif, [name]: text }).filter((f) => f.id === 'tasteful-ai-look').length, 3, name);
+  }
+});
+
 test('tasteful-ai-look reads rust only as a colour token, never a language class', () => {
   const type = { 'type.css': 'h1 { font-family: "Fraunces"; }\n' };
   const ground = { 'ground.css': ':root { --ground: #fbf9f5; }\n' };
@@ -248,6 +275,7 @@ test('every new rule answers fast on long near-miss lines', () => {
   }
   const commented = '/* x */ '.repeat(5000);
   timed('comment stripping', (text) => lintFiles({ 'min.css': `${text}\n` }), commented);
+  timed('glued comment openers with no end', (text) => lintFiles({ 'min.css': `${text}\n` }), 'a/*'.repeat(5000));
   for (const quotes of ['"\\'.repeat(20000), "'\\".repeat(20000), '"\\"'.repeat(14000)]) {
     timed('string skipping', (text) => lintFiles({ 'min.js': `${text}\n` }), quotes);
   }

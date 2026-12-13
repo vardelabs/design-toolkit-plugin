@@ -48,7 +48,7 @@ Exit 0 means no FAIL, exit 1 means at least one FAIL, and exit 2 means the run i
 | `contrast` | FAIL under 3:1, else WARN | Text below 4.5:1, or 3:1 for large text. A translucent background tint or text colour is laid over what is behind it first, so the ratio is the one a person sees. Disabled controls are exempt, as in WCAG. Text over an image is left to the eye. |
 | `broken-image` | FAIL | An image that failed to load. |
 | `font-count` | FAIL over 3, WARN at 3 | Typefaces in use. |
-| `tofu` | FAIL | A character that no font on the host can draw, so it renders as an empty box, such as an emoji on a host with no colour emoji font. Each character is drawn in the page in its element's font and compared with the nearest unassigned codepoint, which no font covers and which a host that draws a missing glyph per Unicode block draws the same way. |
+| `tofu` | FAIL | A character that no font on the host can draw, so it renders as an empty box, such as an emoji on a host with no colour emoji font. Each character is drawn in the page in its element's font, weight and style, and compared with the nearest unassigned codepoint, which no font covers and which a host that draws a missing glyph per Unicode block draws the same way. A screen checks up to 6,000 distinct pairs of character and font; past that, a WARN names how many characters it left unchecked. |
 | `font-fallback` | WARN | A named typeface that renders as a fallback, measured in the page, so a face installed on the host counts as loaded. |
 | `small-text` | WARN | Text under 12px. |
 | `size-count` | WARN | More than nine font sizes. |

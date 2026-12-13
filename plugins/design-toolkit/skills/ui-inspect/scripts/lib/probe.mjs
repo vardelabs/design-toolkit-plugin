@@ -54,43 +54,86 @@ export function probe(ignore) {
   // codepoint, which no font covers, usually shares the block, so it is drawn the same way on both. Canvas text
   // takes the same font fallback as the page, so the two are compared there.
   const UNASSIGNED = /^\p{Cn}$/u;
+  const isUnassigned = (c) => c >= 0 && c <= 0x10ffff && UNASSIGNED.test(String.fromCodePoint(c));
+  // A block of 256 codepoints with no unassigned one, as in CJK Unified Ideographs, sends every search far out of
+  // it. Its nearest unassigned codepoints below and above are found once, so each codepoint in it costs one compare.
+  const SPAN = 256;
+  const spans = new Map();
+  const span = (start) => {
+    if (!spans.has(start)) {
+      let inside = false;
+      for (let c = start; !inside && c < start + SPAN; c++) inside = isUnassigned(c);
+      spans.set(start, { inside, below: null, above: null });
+    }
+    return spans.get(start);
+  };
+  const outward = (start, step) => {
+    const edge = span(start);
+    const key = step < 0 ? 'below' : 'above';
+    if (edge[key] === null) {
+      const next = start + step * SPAN;
+      if (next < 0 || next > 0x10ffff) edge[key] = -1;
+      else if (span(next).inside) {
+        let c = step < 0 ? next + SPAN - 1 : next;
+        while (!isUnassigned(c)) c += step;
+        edge[key] = c;
+      } else edge[key] = outward(next, step);
+    }
+    return edge[key];
+  };
   const references = new Map();
   const nearestUnassigned = (cp) => {
     if (!references.has(cp)) {
+      const start = cp - (cp % SPAN);
       let found = null;
-      for (let d = 1; !found && d <= 0x10ffff; d++) {
-        found = [cp + d, cp - d].find((c) => c >= 0 && c <= 0x10ffff && UNASSIGNED.test(String.fromCodePoint(c)));
+      if (span(start).inside) {
+        for (let d = 1; found === null; d++) found = [cp + d, cp - d].find(isUnassigned) ?? null;
+      } else {
+        const below = outward(start, -1);
+        const above = outward(start, 1);
+        found = below < 0 || (above >= 0 && above - cp <= cp - below) ? above : below;
       }
       references.set(cp, String.fromCodePoint(found));
     }
     return references.get(cp);
   };
   const DRAWN = /[^\p{White_Space}\p{M}\p{Cf}\p{Cc}\x00-\x7f]/gu;
+  // Each distinct (face, character) pair costs one draw. This bound keeps one probe frame inside its time limit on
+  // a long CJK page; the characters past it are counted, not drawn.
+  const TOFU_CHECKS = 6000;
   const findTofu = (items) => {
     const glyph = document.createElement('canvas'); glyph.width = glyph.height = 64;
     const gctx = glyph.getContext('2d', { willReadFrequently: true });
-    const drawn = new Map();
-    const draw = (family, ch) => {
-      const key = `${family}|${ch}`;
-      if (!drawn.has(key)) {
-        gctx.clearRect(0, 0, 64, 64); gctx.font = `40px ${family}`; gctx.textBaseline = 'middle'; gctx.fillText(ch, 4, 32);
-        const data = gctx.getImageData(0, 0, 64, 64).data;
-        drawn.set(key, data.some((v) => v) ? data.join() : null);
+    const pixels = (font, ch) => {
+      gctx.clearRect(0, 0, 64, 64); gctx.font = font; gctx.textBaseline = 'middle'; gctx.fillText(ch, 4, 32);
+      const data = gctx.getImageData(0, 0, 64, 64).data;
+      return data.some((v) => v) ? data.join() : null;
+    };
+    const boxes = new Map();
+    const verdicts = new Map();
+    const unchecked = new Set();
+    const isTofu = (font, ch) => {
+      const key = `${font}|${ch}`;
+      if (!verdicts.has(key)) {
+        if (verdicts.size >= TOFU_CHECKS) { unchecked.add(ch); return false; }
+        const reference = nearestUnassigned(ch.codePointAt(0));
+        const boxKey = `${font}|${reference}`;
+        if (!boxes.has(boxKey)) boxes.set(boxKey, pixels(font, reference));
+        const box = boxes.get(boxKey);
+        verdicts.set(key, !!box && pixels(font, ch) === box);
       }
-      return drawn.get(key);
+      return verdicts.get(key);
     };
     const found = [];
     for (const t of items) {
-      const chars = [...new Set(t.text.match(DRAWN))].slice(0, 40);
+      const chars = [...new Set(t.text.match(DRAWN))];
       if (!chars.length) continue;
-      const family = getComputedStyle(t.el).fontFamily;
-      const missing = chars.filter((ch) => {
-        const box = draw(family, nearestUnassigned(ch.codePointAt(0)));
-        return box && draw(family, ch) === box;
-      });
+      const cs = getComputedStyle(t.el);
+      const font = `${cs.fontStyle} ${cs.fontWeight} 40px ${cs.fontFamily}`;
+      const missing = chars.filter((ch) => isTofu(font, ch));
       if (missing.length) found.push({ text: t.text.slice(0, 32), at: pathOf(t.el), glyphs: missing.join(' ') });
     }
-    return found;
+    return { found, unchecked: unchecked.size };
   };
 
   const all = [...document.body.querySelectorAll('*')].slice(0, 9000);
@@ -134,7 +177,7 @@ export function probe(ignore) {
   const width = (font) => { mctx.font = `40px ${font}`; return mctx.measureText('mmmmwwwwiiiilll 0123 AaBbQq').width; };
   const fellBack = (f) => ['monospace', 'serif'].every((g) => width(`"${f}", ${g}`) === width(g));
   const notLoaded = families.map((f) => f.family).filter((f) => !GENERIC.test(f) && fellBack(f));
-  const tofu = findTofu(texts);
+  const { found: tofu, unchecked: tofuUnchecked } = findTofu(texts);
 
   // --- contrast
   const bodyBg = (() => {
@@ -195,7 +238,7 @@ export function probe(ignore) {
     viewport: { w: W, h: H },
     page: { height: Math.max(doc.scrollHeight, document.body.scrollHeight), horizontalOverflow: doc.scrollWidth > W + 2 ? doc.scrollWidth - W : 0, overflowCulprits, sideScrollers, brokenImages },
     type: {
-      families, sizes, sizeCount: sizes.length, notLoaded, tofu,
+      families, sizes, sizeCount: sizes.length, notLoaded, tofu, tofuUnchecked,
       measureChars: longest ? Math.round(longest.w / (longest.size * 0.5)) : null,
       small: small.map((t) => ({ text: t.text.slice(0, 32), at: pathOf(t.el), size: t.size })),
     },
