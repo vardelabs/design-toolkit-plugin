@@ -1,12 +1,16 @@
 # Design Toolkit
 
-A Claude Code plugin for reviewing UI work the way a product design team does. It has five skills:
+A Claude Code plugin for reviewing UI work the way a product design team does. Its skills:
 
 - **design-spec** makes the review material for a UI change. A small change gets a quick card: one image with every state, each titled and captioned. A bigger build gets a full sheet: a private claude.ai Artifact that is republished to the same URL each round.
 - **ui-inspect** measures a screen in a headless browser before you capture it. It finds overflow, clipped or covered text, low contrast, fallback fonts, broken images, and type that is too small.
 - **design-audit** lists what looks generic or broken on an existing screen, in the order to fix it. It reports and never edits.
 - **clean-copy** cuts interface copy that should not exist, and sets the shape of an error message.
 - **design-system-sync** rebuilds a repo's Design System library from its default branch and republishes it. A hook asks for it after a merge touches the source paths the repo declares.
+- **site-taste** gives a marketing page an art direction: a direction dealt from a library of studied sites, a measured house style, and a screenshot critique loop.
+- **design-system-doc** writes a repo's `DESIGN.md` from its real tokens. It cites each value to its file and line, and turns each gap into an open question.
+- **draw-icons** draws custom SVG icons fitted to a product's look, and checks each icon on a rendered contact sheet.
+- **ui-motion** sets how app interactions move: whether an element animates at all, its easing and duration, press states, popovers that open from their trigger, and tooltip timing.
 
 ## Install
 
