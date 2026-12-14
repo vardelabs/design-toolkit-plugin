@@ -30,6 +30,30 @@ test('site-taste shares design-spec\'s cdp.mjs byte for byte', () => {
   assert.ok(shared.equals(vendored), 'the two cdp.mjs copies differ; re-sync both to the same upstream pin');
 });
 
+function withoutNoPreferenceBlocks(css) {
+  const opener = '@media (prefers-reduced-motion: no-preference) {';
+  let rest = css;
+  for (let start = rest.indexOf(opener); start !== -1; start = rest.indexOf(opener)) {
+    let depth = 0;
+    let end = start + opener.length - 1;
+    do {
+      if (rest[end] === '{') depth += 1;
+      if (rest[end] === '}') depth -= 1;
+      end += 1;
+    } while (depth > 0 && end < rest.length);
+    rest = rest.slice(0, start) + rest.slice(end);
+  }
+  return rest;
+}
+
+test('site-taste scales a pressed button only when reduced motion is off', () => {
+  for (const file of [join(SKILL, 'assets', 'base.css'), join(SKILL, 'references', 'motion.md')]) {
+    const text = readFileSync(file, 'utf8');
+    assert.match(text, /:active\s*\{[^}]*transform/, `${file} lost its press scale`);
+    assert.doesNotMatch(withoutNoPreferenceBlocks(text), /:active\s*\{[^}]*transform/, `${file} scales on press under reduced motion`);
+  }
+});
+
 test('the synthetic landing page passes the site-taste linter', () => {
   const run = spawnSync(process.execPath, [join(SKILL, 'scripts', 'lint.mjs'), LANDING], { encoding: 'utf8' });
   assert.match(run.stdout, /RESULT: 0 FAIL/, run.stdout + run.stderr);
