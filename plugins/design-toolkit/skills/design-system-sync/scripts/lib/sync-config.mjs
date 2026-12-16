@@ -3,6 +3,8 @@ export const CONFIG_NAME = '.design-toolkit.json';
 const KEY = 'design-system-sync';
 const ARTIFACT_URL = /^https:\/\/claude\.ai\/(code\/)?artifact\/[\w-]+$/;
 const PYTHON_VERSION = /^\d+\.\d+$/;
+// GitHub's own rule: up to 39 characters, and a hyphen only between two letters or digits.
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
 // GitHub's file list has no `./` form, so a `.` segment could never match a changed file.
 const isRelativeInside = (path) =>
@@ -19,6 +21,7 @@ const CHECKS = [
   ['knownFails', (v) => v === undefined || (Array.isArray(v) && v.every((s) => typeof s === 'string')), 'a list of strings'],
   // An empty prefix would match every card and quietly turn off card removal.
   ['keepCards', (v) => v === undefined || (Array.isArray(v) && v.every((s) => typeof s === 'string' && s)), 'a list of card name prefixes'],
+  ['owner', (v) => v === undefined || (typeof v === 'string' && GITHUB_LOGIN.test(v)), 'a GitHub login'],
 ];
 
 // JSON.parse quotes the text it failed on, and this text comes from a PR, so its message must not travel.
@@ -39,6 +42,10 @@ export function parseSyncConfig(text) {
   }
   return block;
 }
+
+// GitHub logins ignore case. With no owner, whoever merges keeps the library in step.
+export const ownedByAnother = (config, login) =>
+  Boolean(config.owner) && config.owner.toLowerCase() !== login.trim().toLowerCase();
 
 const covers = (sourcePath, file) =>
   sourcePath.endsWith('/') ? file.startsWith(sourcePath) : file === sourcePath || file.startsWith(`${sourcePath}/`);

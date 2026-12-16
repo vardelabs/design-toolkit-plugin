@@ -111,8 +111,7 @@ async function framesFor(page, height, maxScreens, ignore) {
 }
 
 async function inspect(browser, opts, viewport, theme, look) {
-  // 2x, as design-spec shoots: optical-align reads the ink, which snaps to the device pixel grid.
-  const page = await openPage(browser, { width: viewport.width, height: viewport.height, dsf: 2 });
+  const page = await openPage(browser, { width: viewport.width, height: viewport.height });
   try {
     await preparePage(page, opts, look);
     const measured = await page.eval(probe, opts.ignore);
@@ -145,7 +144,8 @@ async function main() {
     return 0;
   }
   useBundledChromiumIfNeeded();
-  const browser = await launchBrowser();
+  // 2x, as design-spec shoots: optical-align reads the ink, which snaps to the device pixel grid.
+  const browser = await launchBrowser({ scale: 2 });
   const found = [];
   const ran = [];
   let colorModes;

@@ -33,6 +33,12 @@ test('retries once with --no-sandbox when the host blocks the sandbox, and says 
   assert.match(warnings[0], /--no-sandbox/);
 });
 
+test('a scale is a launch switch on every attempt, the --no-sandbox retry too', async () => {
+  const { calls, launch } = recorder([new Error(SANDBOX_FAILURE), 'browser']);
+  await launchBrowser({ scale: 4, launch, warn: () => {}, restricted: () => false });
+  assert.deepEqual(calls, [{ extraArgs: ['--force-device-scale-factor=4'] }, { extraArgs: ['--no-sandbox', '--force-device-scale-factor=4'] }]);
+});
+
 test('keeps the sandbox when the first launch works', async () => {
   const { calls, launch } = recorder(['browser']);
   const browser = await launchBrowser({ launch, warn: () => assert.fail('no warning expected') });

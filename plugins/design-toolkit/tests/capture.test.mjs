@@ -222,6 +222,47 @@ test('a dark photo painted by ::before reads as a photo', { skip: NO_CHROME }, (
   </style></head><body><div class="hero"></div><p>Featured articles</p></body></html>`));
 });
 
+const DECORATION = 'content: ""; position: absolute; left: 0; top: 0; background: ' + DARK_PHOTO + ' center / cover;';
+
+test('a decorative ::before picture does not take the page ground out of the vote', { skip: NO_CHROME }, () => {
+  const cases = {
+    small: 'width: 16px; height: 16px;',
+    hidden: 'width: 100%; height: 100%; visibility: hidden;',
+    clear: 'width: 100%; height: 100%; opacity: 0;',
+    away: 'width: 100%; height: 100%; left: 5000px;',
+    none: 'width: 100%; height: 100%; display: none;',
+  };
+  for (const [name, box] of Object.entries(cases)) {
+    const dir = workdir();
+    assertReadsLightOnly(dir, writePage(dir, `${name}-decoration.html`, `<!doctype html><html><head><style>
+      body { margin: 0; min-height: 100vh; background: #fff; }
+      body::before { ${DECORATION} ${box} }
+      .band { height: 30vh; background: #1b1b1b; }
+    </style></head><body><div class="band"></div><p>Featured articles</p></body></html>`));
+  }
+});
+
+test('a gradient that hides a photo reads as the gradient, not the photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  const url = writePage(dir, 'gradient-over-photo.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { height: 70vh; background: ${DARK_PHOTO} center / cover; }
+    .panel { height: 100%; background-image: linear-gradient(#111, #222); }
+  </style></head><body><div class="hero"><div class="panel"></div></div><p>Featured articles</p></body></html>`);
+  const shots = capture(['--url', url, '--out', dir, '--viewport', '800x600', '--theme', 'dark']);
+  assert.deepEqual(shots.map((s) => s.theme), ['dark']);
+  assert.equal(shots[0].colorModes.detail, 'The page reads dark with either colour scheme requested.');
+});
+
+test('a gradient that lets the photo show through still reads as a photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  assertReadsLightOnly(dir, writePage(dir, 'faded-gradient.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { height: 70vh; background: ${DARK_PHOTO} center / cover; }
+    .panel { height: 100%; background-image: linear-gradient(rgba(0, 0, 0, 0.6), transparent); }
+  </style></head><body><div class="hero"><div class="panel"></div></div><p>Featured articles</p></body></html>`));
+});
+
 test('a dark mode painted as a gradient on <body> counts', { skip: NO_CHROME }, () => {
   const dir = workdir();
   const url = writePage(dir, 'gradient.html', `<!doctype html><html><head><style>
@@ -347,6 +388,27 @@ function pngRows(file) {
     prior = line;
   }
   return { width, channels, rows };
+}
+
+// The icon's box starts at 5.5 CSS px. An emulated scale factor paints its ink half a CSS pixel low.
+const SUB_PIXEL_ROW = `<!doctype html><body style="margin:0;background:#fff">
+<div class="row" style="display:flex;align-items:center;height:21px;padding-top:0.25px">
+<span style="font:13px sans-serif">Ab</span><svg width="10" height="11" style="margin-top:0.5px"><rect width="10" height="11" fill="#00f"/></svg>
+</div></body>`;
+
+for (const scale of [2, 4]) {
+  test(`a sub-pixel icon is painted where its box is at --scale ${scale}, as a real render puts it`, { skip: NO_CHROME }, () => {
+    const dir = workdir();
+    writeFileSync(join(dir, 'row.html'), SUB_PIXEL_ROW);
+    const [shot] = capture(['--url', join(dir, 'row.html'), '--out', dir, '--selector', '.row', '--margin', '0', '--scale', String(scale), '--viewport', '800x600', '--theme', 'light']);
+    const { width, channels, rows } = pngRows(shot.file);
+    const middle = (5.5 + 11 / 2) * scale;
+    const blue = (row, x) => row[x * channels] < 40 && row[x * channels + 1] < 40 && row[x * channels + 2] > 220;
+    const column = [...Array(width).keys()].find((x) => blue(rows[middle], x));
+    assert.ok(column !== undefined, 'the icon is in the shot');
+    const firstInk = rows.findIndex((row) => blue(row, column));
+    assert.equal(firstInk, 5.5 * scale);
+  });
 }
 
 const GUIDE_BLUE = (rgb) => rgb[0] < 40 && rgb[1] > 140 && rgb[1] < 200 && rgb[2] > 220;

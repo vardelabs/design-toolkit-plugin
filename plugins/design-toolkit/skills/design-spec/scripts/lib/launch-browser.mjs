@@ -134,7 +134,10 @@ async function launchRetryingStall(launch, opts, { warn, ...deps }) {
   }
 }
 
+// An emulated device scale factor snaps a row's icons and text to whole CSS pixels, up to 0.5px from where a
+// real render puts them, so the scale is a launch switch and openPage leaves it alone.
 export async function launchBrowser({
+  scale,
   launch = (opts) => Browser.launch(opts),
   warn = console.error,
   restricted = hostRestrictsUserNamespaces,
@@ -142,12 +145,13 @@ export async function launchBrowser({
   kill = killQuietly,
   host = process,
 } = {}) {
+  const scaleArgs = scale ? [`--force-device-scale-factor=${scale}`] : [];
   const attempt = (opts) => launchRetryingStall(launch, opts, { warn, children, kill, host });
   try {
-    return await attempt({});
+    return await attempt(scaleArgs.length ? { extraArgs: scaleArgs } : {});
   } catch (err) {
     if (!sandboxBlocked(err, restricted)) throw err;
     warn('capture: this host blocks the Chromium sandbox, so the capture runs with --no-sandbox. Capture only pages you trust.');
-    return attempt({ extraArgs: ['--no-sandbox'] });
+    return attempt({ extraArgs: ['--no-sandbox', ...scaleArgs] });
   }
 }

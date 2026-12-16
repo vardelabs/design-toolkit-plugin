@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONFIG_NAME, parseSyncConfig, touchesSource } from '../skills/design-system-sync/scripts/lib/sync-config.mjs';
+import {
+  CONFIG_NAME, ownedByAnother, parseSyncConfig, touchesSource,
+} from '../skills/design-system-sync/scripts/lib/sync-config.mjs';
 
 const GH_TIMEOUT_MS = 15000;
 const REASON_LIMIT = 200;
@@ -139,6 +141,7 @@ export function prToSync(merge) {
   if (!pr.merge_commit_sha) throw new Error('GitHub gave no merge commit for the PR');
   const config = readConfigAt(repo, pr.merge_commit_sha, merge.dir);
   if (!config) return null;
+  if (config.owner && ownedByAnother(config, gh(['api', 'user', '--jq', '.login'], merge.dir))) return null;
   return touchesSource(changedFiles(repo, number, merge.dir), config.sourcePaths) ? { repo, number } : null;
 }
 

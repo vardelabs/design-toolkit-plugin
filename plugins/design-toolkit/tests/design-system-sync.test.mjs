@@ -137,6 +137,28 @@ test('a merge into a branch other than the default is silent', () => {
   assert.equal(runHook('gh pr merge 42', routesFor({ pr })).context, '');
 });
 
+const ownedConfig = (owner) => JSON.stringify({ 'design-system-sync': { ...CONFIG['design-system-sync'], owner } });
+const signedInAs = (login) => ['api user', `${login}\n`];
+
+test('a library owned by the signed-in login still asks for the sync, whatever the case', () => {
+  const routes = [signedInAs('library-bot'), ...routesFor({ config: ownedConfig('Library-Bot') })];
+  assert.match(runHook('gh pr merge 42', routes).context, /example\/app#42 merged/);
+});
+
+test('a library owned by another login is silent', () => {
+  const routes = [signedInAs('other-agent'), ...routesFor({ config: ownedConfig('library-bot') })];
+  const { status, context, stderr } = runHook('gh pr merge 42', routes);
+  assert.equal(status, 0);
+  assert.equal(context, '');
+  assert.equal(stderr, '');
+});
+
+test('a library with no owner asks for the sync without asking who is signed in', () => {
+  const { context, gh } = runHook('gh pr merge 42', [signedInAs('other-agent'), ...routesFor()]);
+  assert.match(context, /example\/app#42 merged/);
+  assert.ok(!gh.calls().some((call) => call.includes('api user')));
+});
+
 test('the config is read at the merge commit', () => {
   const { gh } = runHook('gh pr merge 42', routesFor());
   assert.ok(gh.calls().some((call) => call.includes(`contents/.design-toolkit.json?ref=${MERGE_SHA}`)));
@@ -277,6 +299,12 @@ test('parseSyncConfig returns the block, null with none, and names the bad field
   assert.throws(() => parseSyncConfig(bad({ sourcePaths: ['/etc'] })), /"sourcePaths"/);
   assert.throws(() => parseSyncConfig(bad({ build: 'sh -c x' })), /"build"/);
   assert.throws(() => parseSyncConfig(bad({ python: 'three' })), /"python"/);
+  assert.equal(parseSyncConfig(bad({ owner: 'library-bot' })).owner, 'library-bot');
+  assert.throws(() => parseSyncConfig(bad({ owner: '' })), /"owner"/);
+  for (const owner of ['two words', 'library-', '-library', 'library--bot', 'a'.repeat(40)]) {
+    assert.throws(() => parseSyncConfig(bad({ owner })), /"owner"/, owner);
+  }
+  assert.equal(parseSyncConfig(bad({ owner: 'a'.repeat(39) })).owner.length, 39);
 });
 
 const BUILT = [
@@ -398,7 +426,7 @@ test('findPython skips an interpreter under the floor and prefers the oldest all
   }
 });
 
-function fixtureRepo() {
+function fixtureRepo(extraConfig = {}) {
   const base = mkdtempSync(join(tmpdir(), 'dss-repo-'));
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const origin = join(base, 'origin.git');
@@ -426,6 +454,7 @@ console.log('FAIL dark faint on raised');
       out: 'out',
       knownFails: ['FAIL light amber'],
       keepCards: ['Drift'],
+      ...extraConfig,
     },
   }));
   writeFileSync(join(repo, '.gitignore'), 'out/\n');
@@ -469,6 +498,25 @@ test('prepare, plan, and cleanup work through the CLI against a real git repo', 
 
     run('cleanup', '--state', state.stateFile);
     assert.ok(!git(repo, 'worktree', 'list').includes(state.checkout));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('prepare stops before it builds a library another login owns, and builds one this login owns', () => {
+  const { base, repo, git } = fixtureRepo({ owner: 'library-bot' });
+  const view = ['repo view', { nameWithOwner: 'example/app', defaultBranchRef: { name: 'main' } }];
+  const prepareAs = (login) => spawnSync('node', [SYNC, 'prepare', '--workdir', join(base, 'work')], {
+    cwd: repo, encoding: 'utf8', env: { ...process.env, PATH: `${fakeGh([signedInAs(login), view]).dir}${delimiter}${process.env.PATH}` },
+  });
+  try {
+    const other = prepareAs('other-agent');
+    assert.equal(other.status, 1);
+    assert.match(other.stderr, /belongs to library-bot, and gh is signed in as other-agent/);
+    assert.equal(git(repo, 'worktree', 'list').trim().split('\n').length, 1);
+    const owner = prepareAs('library-bot');
+    assert.equal(owner.status, 0, owner.stderr);
+    assert.equal(JSON.parse(owner.stdout).commit, git(repo, 'rev-parse', 'HEAD').trim());
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

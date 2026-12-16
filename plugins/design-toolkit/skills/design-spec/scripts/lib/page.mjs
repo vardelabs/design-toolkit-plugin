@@ -24,15 +24,16 @@ export function toUrl(target) {
 }
 
 // A theme toggle saves its choice to storage, which pages in one browser context share, so each page gets
-// its own context and a dark shot cannot turn the next light shot dark.
-export async function openPage(browser, { width, height, dsf }) {
+// its own context and a dark shot cannot turn the next light shot dark. A device scale factor of 0 keeps the
+// one launchBrowser's `scale` gave the browser.
+export async function openPage(browser, { width, height }) {
   const { browserContextId } = await browser.send('Target.createBrowserContext');
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
   const page = new Page(browser, targetId, sessionId);
   await page.send('Page.enable');
   await page.send('Runtime.enable');
-  await page.setViewport({ width, height, dsf });
+  await page.setViewport({ width, height, dsf: 0 });
   page.close = () => browser.send('Target.disposeBrowserContext', { browserContextId }, undefined, 5000).catch(() => {});
   return page;
 }

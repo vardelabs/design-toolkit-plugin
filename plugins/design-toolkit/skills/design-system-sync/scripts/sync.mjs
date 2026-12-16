@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CONFIG_NAME, parseSyncConfig } from './lib/sync-config.mjs';
+import { CONFIG_NAME, ownedByAnother, parseSyncConfig } from './lib/sync-config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CAPTURE = join(HERE, '../../design-spec/scripts/capture.mjs');
@@ -122,6 +122,10 @@ function prepare({ 'repo-dir': repoDirArg, workdir, repo: named }) {
   const commit = runStep(['git', 'rev-parse', 'FETCH_HEAD'], repoDir).trim();
   const config = parseSyncConfig(runStep(['git', 'show', `${commit}:${CONFIG_NAME}`], repoDir));
   if (!config) throw new Error(`${repo} declares no design-system-sync in ${CONFIG_NAME} at ${commit}`);
+  const login = config.owner && runStep(['gh', 'api', 'user', '--jq', '.login'], repoDir).trim();
+  if (login && ownedByAnother(config, login)) {
+    throw new Error(`${repo}'s library belongs to ${config.owner}, and gh is signed in as ${login}: leave the sync to them`);
+  }
 
   const parent = resolve(workdir ?? join(repoDir, '.claude/worktrees'));
   mkdirSync(parent, { recursive: true });
