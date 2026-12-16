@@ -466,16 +466,22 @@ test('a missing glyph after the first 40 distinct characters of a paragraph is s
 });
 
 test('a page of 5,000 distinct ideographs inspects in about the time of a short page', { skip: NO_CHROME }, () => {
-  // Paragraphs of 40, so a check that reads only each element's first 40 characters still meets all 5,000.
-  const ideographs = Array.from({ length: 125 }, (_, p) => `<p>${Array.from({ length: 40 }, (_, i) => String.fromCodePoint(0x4e00 + (p * 40 + i) * 6)).join('')}</p>`).join('');
+  // Paragraphs of 40, so a check that reads only each element's first 40 characters still meets all 5,000. Every
+  // fourth code point keeps all 5,000 inside the CJK block, which one CJK font covers; past it, scripts no common
+  // font draws send the browser through every font on the host for each character.
+  const ideographs = Array.from({ length: 125 }, (_, p) => `<p>${Array.from({ length: 40 }, (_, i) => String.fromCodePoint(0x4e00 + (p * 40 + i) * 4)).join('')}</p>`).join('');
   // The fastest of a few runs, since a shared runner adds a stall to one run and never takes time away from one.
+  const reports = [];
   const timed = (html) => Array.from({ length: 3 }, () => {
     const started = Date.now();
-    inspect(page(html), '--viewport', 'desktop', '--theme', 'light', '--screens', '0');
+    reports.push(inspect(page(html), '--viewport', 'desktop', '--theme', 'light', '--screens', '0').report);
     return Date.now() - started;
   });
   const short = timed('<!doctype html><body style="font: 16px sans-serif"><p>Short page</p></body>');
   const long = timed(`<!doctype html><body style="font: 16px sans-serif">${ideographs}</body>`);
+  // Without a CJK font the ideographs draw as empty boxes, which cost nothing, so the timing would pass unmeasured.
+  const missing = reports.flatMap((report) => report.findings).find((f) => f.id === 'tofu');
+  assert.equal(missing, undefined, `this host has no CJK font, so the timing cannot be measured; install one, such as fonts-noto-cjk: ${missing?.message}`);
   // The extra time scales with the runner: a healthy page costs about as much again as the short one, and drawing
   // each character twice costs about one and a half times as much again.
   const [fastest, quickest] = [Math.min(...long), Math.min(...short)];
