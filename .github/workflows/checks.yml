@@ -27,15 +27,10 @@ jobs:
       - run: node scripts/version.mjs check "origin/${{ github.base_ref }}"
 
   tests:
-    # The font pin below is a version in this release's archive, so the image is pinned with it.
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # The ideograph timing test needs a CJK font, or it times empty boxes; the stock image has none.
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk=1:20240730+repack1-1build1
       - run: node --test scripts/*.test.mjs plugins/design-toolkit/tests/*.test.mjs
