@@ -16,6 +16,7 @@ The plugin's PostToolUse hook watches for `gh pr merge` in the session that merg
 - The PR merged into the repo's default branch.
 - The repo declares `design-system-sync` in `.design-toolkit.json` at the merge commit.
 - The PR changed, added, removed, or renamed a file under a declared source path.
+- The block names no `owner`, or names the login `gh` is signed in as.
 
 Otherwise it stays silent. When it cannot check, it says so and asks for a run by hand. The hook never publishes, because only a session's Artifact tool can.
 
@@ -35,7 +36,8 @@ The repo keeps one block in `.design-toolkit.json` at its root:
     "measure": ["{python}", "design/library/measure.py", "design/library/out", "{capture}"],
     "out": "design/library/out",
     "knownFails": ["FAIL light amber "],
-    "keepCards": ["Drift"]
+    "keepCards": ["Drift"],
+    "owner": "example-bot"
   }
 }
 ```
@@ -49,6 +51,7 @@ The repo keeps one block in `.design-toolkit.json` at its root:
 | `out` | The folder the build writes, holding `project/`. It becomes the publish `root`. |
 | `knownFails` | Text that marks a `FAIL` line in the build's output as already declined. It matches anywhere in the line, so end a token name with a space to leave out longer names. Any other `FAIL` line is new. |
 | `keepCards` | Name prefixes of live cards that no build writes, such as review cards made by hand. A sync leaves them in place. |
+| `owner` | Optional. The GitHub login of the only agent that syncs this library. For any other `gh` login, the hook stays silent and `prepare` stops before it builds. Without it, the session that merged syncs. |
 
 ## Run It
 

@@ -98,16 +98,35 @@ function stringEnd(line, start) {
 // A media type such as an unquoted `image/*` ends in this word, so its `/*` stays code.
 const MEDIA_TYPE_BEFORE = /(?:^|[^\w-])(?:application|audio|font|image|model|text|video)$/;
 
+// Where each unquoted `url(...)` argument on the line sits, as a test that only moves forward, so the pass stays
+// linear. A `//` inside one is part of the address (`file:///x.png`, `https://host//x.png`), never a comment.
+function urlArguments(line) {
+  const spans = [];
+  let close = -1;
+  for (const open of line.matchAll(/url\(\s*(?=[^\s"'])/gi)) {
+    const start = open.index + open[0].length;
+    if (start < close) continue;
+    close = line.indexOf(')', start);
+    if (close < 0) close = line.length;
+    spans.push([start, close]);
+  }
+  let next = 0;
+  return (i) => {
+    while (next < spans.length && spans[next][1] <= i) next++;
+    return next < spans.length && spans[next][0] <= i;
+  };
+}
+
 // A marker counts after any character outside a string, so a comment glued to a value is cut. The exceptions keep
 // code whole: `//` after `:` or `url(` (a URL, a protocol-relative `url(//...)`), either marker after `\` (a regex
 // literal), and `/*` after a media type. A glued `/*` opens a comment only when a `*/` closes it on the same line,
 // since a glob such as `dist/*` would otherwise hide the rest of the file. `lastClose` is read once per line and
 // the look-behind reads at most 12 characters, so the pass stays linear.
-function markerAt(line, i, lastClose) {
+function markerAt(line, i, lastClose, inUrl) {
   if (line[i] !== '/' || (line[i + 1] !== '*' && line[i + 1] !== '/')) return '';
   const before = line[i - 1] ?? ' ';
   if (before === '\\') return '';
-  if (line[i + 1] === '/') return before === ':' || /url\($/i.test(line.slice(Math.max(0, i - 4), i)) ? '' : '//';
+  if (line[i + 1] === '/') return before === ':' || inUrl(i) || /url\($/i.test(line.slice(Math.max(0, i - 4), i)) ? '' : '//';
   if (MEDIA_TYPE_BEFORE.test(line.slice(Math.max(0, i - 12), i))) return '';
   return /[\s;{}(,>]/.test(before) || lastClose > i + 1 ? '/*' : '';
 }
@@ -124,6 +143,7 @@ function stripComments(line, inBlock) {
   let code = '';
   const unclosed = new Set();
   const lastClose = line.lastIndexOf('*/');
+  const inUrl = urlArguments(line);
   QUOTE_OR_SLASH.lastIndex = at;
   for (let found = QUOTE_OR_SLASH.exec(line); found; found = QUOTE_OR_SLASH.exec(line)) {
     const i = found.index;
@@ -133,7 +153,7 @@ function stripComments(line, inBlock) {
       else QUOTE_OR_SLASH.lastIndex = end;
       continue;
     }
-    const marker = markerAt(line, i, lastClose);
+    const marker = markerAt(line, i, lastClose, inUrl);
     if (marker === '//') return { code: code + line.slice(at, i), inBlock: false };
     if (marker !== '/*') continue;
     code += line.slice(at, i);

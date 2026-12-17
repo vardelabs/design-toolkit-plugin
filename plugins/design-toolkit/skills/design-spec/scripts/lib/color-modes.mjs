@@ -31,11 +31,65 @@ function mediaAtPoints(points) {
     }
     return false;
   };
-  const paintsPicture = (el) => /^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/.test(el.tagName)
-    || [null, '::before', '::after'].some((pseudo) => /url\(/.test(getComputedStyle(el, pseudo).backgroundImage));
+  // A gradient hides what is under it unless one of its colour stops lets the layer below show.
+  const hidesBelow = (layer) => {
+    if (!/gradient\(/.test(layer) || /transparent/.test(layer)) return false;
+    const alphas = [...layer.matchAll(/rgba\((?:[^,)]*,){3}\s*([\d.]+)(%?)\s*\)|\/\s*([\d.]+)(%?)\s*\)/g)];
+    return alphas.every(([, a1, p1, a2, p2]) => parseFloat(a1 ?? a2) >= (p1 || p2 ? 100 : 1));
+  };
+  // A background-image value split into its layers, top first, at the commas outside any parentheses.
+  const layersOf = (image) => {
+    const layers = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < image.length; i++) {
+      if (image[i] === '(') depth++;
+      else if (image[i] === ')') depth--;
+      else if (image[i] === ',' && depth === 0) {
+        layers.push(image.slice(from, i));
+        from = i + 1;
+      }
+    }
+    return [...layers, image.slice(from)];
+  };
+  // A pseudo-element's box is not in the element list, so it is placed from its own computed style: a positioned one
+  // by its offsets, any other by whether it is as large as the element it sits in.
+  const pseudoCovers = (el, pseudo, x, y) => {
+    const style = getComputedStyle(el, pseudo);
+    if (style.display === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) === 0) return false;
+    if (style.content === 'none' || style.content === 'normal') return false;
+    const [width, height, left, top] = [style.width, style.height, style.left, style.top].map(parseFloat);
+    if (!(width > 0 && height > 0)) return false;
+    const placed = !Number.isNaN(left) && !Number.isNaN(top);
+    if (placed && style.position === 'fixed') return x >= left && x <= left + width && y >= top && y <= top + height;
+    if (placed && style.position === 'absolute') {
+      // Offsets count from the padding box of the nearest positioned ancestor, or of the page when there is none.
+      let host = el;
+      while (host && getComputedStyle(host).position === 'static') host = host.parentElement;
+      const rect = host ? host.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
+      const [x0, y0] = [rect.left + (host?.clientLeft ?? 0) + left, rect.top + (host?.clientTop ?? 0) + top];
+      return x >= x0 && x <= x0 + width && y >= y0 && y <= y0 + height;
+    }
+    const box = el.getBoundingClientRect();
+    return width >= box.width * 0.9 && height >= box.height * 0.9;
+  };
+  // Whether the element paints a picture at the point, reading its layers top down: a picture shows, and an opaque
+  // gradient hides whatever is under it. Null when its images decide nothing.
+  const pictureAt = (el, x, y) => {
+    if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/.test(el.tagName)) return true;
+    for (const pseudo of ['::before', '::after']) {
+      if (/url\(/.test(getComputedStyle(el, pseudo).backgroundImage) && pseudoCovers(el, pseudo, x, y)) return true;
+    }
+    for (const layer of layersOf(getComputedStyle(el).backgroundImage)) {
+      if (/url\(/.test(layer)) return true;
+      if (hidesBelow(layer) && !composites(el)) return false;
+    }
+    return null;
+  };
   const showsMedia = (x, y) => {
     for (const el of document.elementsFromPoint(x, y)) {
-      if (paintsPicture(el)) return true;
+      const picture = pictureAt(el, x, y);
+      if (picture !== null) return picture;
       if (!seeThrough(getComputedStyle(el).backgroundColor) && !composites(el)) return false;
     }
     return false;
@@ -130,7 +184,7 @@ function turnsDarker(from, to) {
 }
 
 async function readPage(browser, opts, viewport, look) {
-  const page = await openPage(browser, { width: viewport.width, height: viewport.height, dsf: 1 });
+  const page = await openPage(browser, { width: viewport.width, height: viewport.height });
   try {
     await preparePage(page, opts, look);
     const { rootPaint, rootGround, scan } = await page.eval(rootAndScan);

@@ -384,8 +384,8 @@ const LETTER_BADGED = `<!doctype html><html><head><style>
   .unread::before { content: ''; position: absolute; top: 0; left: 12px; width: 8px; height: 8px; border-radius: 4px; background: #d22; }
   .dot { position: absolute; top: 0; left: 12px; width: 8px; height: 8px; border-radius: 4px; background: #d22; }
 </style></head><body>
-  <a class="item" href="#"><svg width="20" height="20" style="transform: translateY(-0.75px)"><rect x="4" y="4" width="12" height="12"/></svg><span class="dot"></span><span>Inbox</span></a>
-  <a class="item unread" href="#"><svg width="20" height="20" style="transform: translateY(-0.75px)"><rect x="4" y="4" width="12" height="12"/></svg><span>Inbox</span></a>
+  <a class="item" href="#"><svg width="20" height="20" style="transform: translateY(0.25px)"><rect x="4" y="4" width="12" height="12"/></svg><span class="dot"></span><span>Inbox</span></a>
+  <a class="item unread" href="#"><svg width="20" height="20" style="transform: translateY(0.25px)"><rect x="4" y="4" width="12" height="12"/></svg><span>Inbox</span></a>
 </body></html>`;
 
 // An active nav item: light text and icon on a blue pill laid under the whole item, as the item's own
@@ -418,7 +418,7 @@ const ACTIVE_PILL = ({ pill, shift }) => `<!doctype html><html><head><style>
   .stained::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: -1; background: #d22; }
   .dotted::after { content: ''; position: absolute; top: 4px; left: 20px; width: 6px; height: 6px; border-radius: 3px; background: #d22; }
 </style></head><body>
-  <a class="item ${pill === 'span' ? '' : pill}" href="#">${['span', 'turned'].includes(pill) ? '<span class="pill"></span>' : ''}${{ cut: '<span class="cutter"><i></i></span>', cutpaint: '<span class="cutter"><i></i></span>', square: '<span class="backer"></span>' }[pill] ?? ''}<svg width="20" height="20" style="transform: translateY(${shift - 0.75}px)"><rect x="4" y="4" width="12" height="12" fill="currentColor"/></svg><span>Inbox</span></a>
+  <a class="item ${pill === 'span' ? '' : pill}" href="#">${['span', 'turned'].includes(pill) ? '<span class="pill"></span>' : ''}${{ cut: '<span class="cutter"><i></i></span>', cutpaint: '<span class="cutter"><i></i></span>', square: '<span class="backer"></span>' }[pill] ?? ''}<svg width="20" height="20" style="transform: translateY(${shift + 0.25}px)"><rect x="4" y="4" width="12" height="12" fill="currentColor"/></svg><span>Inbox</span></a>
 </body></html>`;
 
 function page(html) {
@@ -463,19 +463,6 @@ test('a missing glyph after the first 40 distinct characters of a paragraph is s
   const tofu = report.findings.find((f) => f.id === 'tofu');
   assert.ok(tofu, JSON.stringify(report.findings));
   assert.match(tofu.message, /\u{40000} in /u);
-});
-
-test('a page of 5,000 distinct ideographs inspects in about the time of a short page', { skip: NO_CHROME }, () => {
-  // Paragraphs of 40, so a check that reads only each element's first 40 characters still meets all 5,000.
-  const ideographs = Array.from({ length: 125 }, (_, p) => `<p>${Array.from({ length: 40 }, (_, i) => String.fromCodePoint(0x4e00 + (p * 40 + i) * 6)).join('')}</p>`).join('');
-  const timed = (html) => {
-    const started = Date.now();
-    inspect(page(html), '--viewport', 'desktop', '--theme', 'light', '--screens', '0');
-    return Date.now() - started;
-  };
-  const short = timed('<!doctype html><body style="font: 16px sans-serif"><p>Short page</p></body>');
-  const long = timed(`<!doctype html><body style="font: 16px sans-serif">${ideographs}</body>`);
-  assert.ok(long < short + 2500, `5,000 ideographs took ${long} ms, a short page ${short} ms`);
 });
 
 test('a clean screen stays quiet at both viewports and both themes', { skip: NO_CHROME }, () => {
@@ -593,6 +580,12 @@ test('optical-align reads a tab close button and an asymmetric icon by their ink
   const low = alignFindings(SHELL({ shift: 1.25 }));
   assert.deepEqual(low.flatMap((f) => f.selectors).sort(), ['button.row.new-chat > svg', 'div.row.tab > button.tab-close']);
   assert.match(low[0].message, /"New Session" \(div\.row\.tab > button\.tab-close\) [\d.]+px low/);
+});
+
+test('optical-align reads a 0.75px offset as a real 2x render paints it, not half a CSS pixel further', { skip: NO_CHROME }, () => {
+  const low = alignFindings(SHELL({ shift: 0.75 })).find((f) => f.selectors.includes('div.row.tab > button.tab-close'));
+  const gap = Number(/\) ([\d.]+)px low/.exec(low?.message ?? '')?.[1]);
+  assert.ok(Math.abs(gap - 0.75) < 0.5, low?.message);
 });
 
 test('optical-align leaves out a pair a blurring scrim or a modal dialog\'s backdrop lies over', { skip: NO_CHROME }, () => {

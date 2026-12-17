@@ -207,7 +207,7 @@ function frameFile(dir, index) {
 }
 
 async function themedPage(browser, opts, pass, look) {
-  const page = await openPage(browser, { width: opts.viewport.width, height: opts.viewport.height, dsf: pass.scale });
+  const page = await openPage(browser, { width: opts.viewport.width, height: opts.viewport.height });
   try {
     await preparePage(page, opts, look);
     await startClock(page, opts.clicks);
@@ -311,6 +311,15 @@ async function recordPass(browser, opts, pass, themes, looks) {
   }
 }
 
+// The colour modes are read from the page as it settles, with no hold on its animations.
+async function readColorModes(browser, opts) {
+  const { initScript, releaseHold, resumeHold, ...unheld } = opts;
+  const detected = await detectColorModes(browser, unheld, opts.viewport);
+  const { themes, report } = planColorModes(opts.themes, detected);
+  console.error(`capture-motion: ${report.note} ${report.detail}`);
+  return { themes, report, looks: detected.looks };
+}
+
 function passes(opts) {
   const list = [{ name: opts.name, selectors: opts.selectors, margin: opts.margin, scale: opts.scale }];
   if (opts.closeUp) list.push({ name: `${opts.name}-close`, selectors: [opts.closeUp.selector], margin: opts.closeUp.margin, scale: opts.closeUp.scale });
@@ -326,29 +335,30 @@ async function main() {
   requireFfmpeg();
   mkdirSync(opts.out, { recursive: true });
   useBundledChromiumIfNeeded();
-  const browser = await launchBrowser();
-  try {
-    // The colour modes are read from the page as it settles, with no hold on its animations.
-    const { initScript, releaseHold, resumeHold, ...unheld } = opts;
-    const detected = await detectColorModes(browser, unheld, opts.viewport);
-    const { themes, report } = planColorModes(opts.themes, detected);
-    console.error(`capture-motion: ${report.note} ${report.detail}`);
-    const results = [];
-    for (const pass of passes(opts)) results.push(await recordPass(browser, opts, pass, themes, detected.looks));
-    const [clip, close] = results;
-    console.log(JSON.stringify({
-      ...clip,
-      ...(close && { closeUp: close }),
-      themes,
-      fps: opts.fps,
-      frames: opts.frames,
-      durationMs: opts.durationMs,
-      reducedMotion: opts.reducedMotion,
-      colorModes: report,
-    }, null, 2));
-  } finally {
-    await browser.close();
+  // The scale is fixed when the browser launches, so each pass gets a browser at its own scale.
+  const results = [];
+  let plan;
+  for (const pass of passes(opts)) {
+    const browser = await launchBrowser({ scale: pass.scale });
+    try {
+      plan ??= await readColorModes(browser, opts);
+      results.push(await recordPass(browser, opts, pass, plan.themes, plan.looks));
+    } finally {
+      await browser.close();
+    }
   }
+  const { themes, report } = plan;
+  const [clip, close] = results;
+  console.log(JSON.stringify({
+    ...clip,
+    ...(close && { closeUp: close }),
+    themes,
+    fps: opts.fps,
+    frames: opts.frames,
+    durationMs: opts.durationMs,
+    reducedMotion: opts.reducedMotion,
+    colorModes: report,
+  }, null, 2));
 }
 
 // The vendored goto leaves its load-timeout timer armed, so an exit that waits for the event loop lingers.

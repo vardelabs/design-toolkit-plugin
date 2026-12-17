@@ -113,7 +113,7 @@ function refuseTallCard(clip, viewport, scale) {
 }
 
 async function shoot(browser, opts, viewport, theme, look, colorModes) {
-  const page = await openPage(browser, { width: viewport.width, height: viewport.height, dsf: opts.scale });
+  const page = await openPage(browser, { width: viewport.width, height: viewport.height });
   try {
     await preparePage(page, opts, look);
     const clip = opts.selectors.length ? await clipFor(page, opts.selectors, opts.margin) : opts.fullPage ? await fullPageClip(page) : null;
@@ -137,7 +137,7 @@ async function main() {
   }
   mkdirSync(opts.out, { recursive: true });
   useBundledChromiumIfNeeded();
-  const browser = await launchBrowser();
+  const browser = await launchBrowser({ scale: opts.scale });
   try {
     const detected = await detectColorModes(browser, opts, opts.viewports[0]);
     const { themes, report } = planColorModes(opts.themes, detected);
