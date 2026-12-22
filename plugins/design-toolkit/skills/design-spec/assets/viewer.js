@@ -1,5 +1,6 @@
 (() => {
-  const figures = [...document.querySelectorAll('figure[id^="shot-"]')];
+  // An overlay is the author's own markup, so a figure in it is never a shot, whatever its id.
+  const figures = [...document.querySelectorAll('figure[id^="shot-"]')].filter((figure) => !figure.closest('.overlay'));
   if (!figures.length) return;
   const ZOOM_LIMIT = 4;
   const STEP = 1.4;
@@ -183,10 +184,12 @@
   });
   window.addEventListener('resize', () => { if (current >= 0) fitToScreen(); });
 
-  function openLinked() {
+  // Going Back from a #shot-N link leaves a fragment that names no shot.
+  function followFragment() {
     const linked = figures.findIndex((figure) => `#${figure.id}` === location.hash);
     if (linked >= 0) open(linked);
+    else if (current >= 0) close();
   }
-  window.addEventListener('hashchange', openLinked);
-  openLinked();
+  window.addEventListener('hashchange', followFragment);
+  followFragment();
 })();

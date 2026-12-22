@@ -6,12 +6,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { missingDep } from './require-deps.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL = join(PLUGIN, 'skills', 'draw-icons');
-const DEPS_MISSING = existsSync(join(SKILL, 'scripts', 'node_modules', 'sharp'))
-  ? false
-  : 'sheet.mjs npm packages not installed in skills/draw-icons/scripts';
+const DEPS_MISSING = missingDep(
+  'the sharp package in skills/draw-icons/scripts',
+  existsSync(join(SKILL, 'scripts', 'node_modules', 'sharp')),
+  'sheet.mjs npm packages not installed in skills/draw-icons/scripts',
+);
 
 // Hashes of the vendored files at the UPSTREAM pin. A local edit fails here, so a fix goes upstream or into UPSTREAM's "changed" line.
 const PINNED = {

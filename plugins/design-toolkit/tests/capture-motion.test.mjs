@@ -11,14 +11,16 @@ import { inflateSync } from 'node:zlib';
 import { findChrome } from '../skills/design-spec/scripts/lib/cdp.mjs';
 import { launchBrowser, useBundledChromiumIfNeeded } from '../skills/design-spec/scripts/lib/launch-browser.mjs';
 import { findPlaywrightChromium } from '../skills/design-spec/scripts/lib/playwright-chromium.mjs';
+import { missingDep } from './require-deps.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = join(HERE, '..', 'skills', 'design-spec');
 const MOTION = join(SKILL, 'scripts', 'capture-motion.mjs');
 const FIXTURE = join(HERE, 'fixtures', 'motion', 'index.html');
 const HAS_FFMPEG = !spawnSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-version'], { stdio: 'ignore' }).error;
-const NO_BROWSER = findChrome() || findPlaywrightChromium() ? false : 'no Chrome or Playwright Chromium installed';
-const SKIP = NO_BROWSER || (HAS_FFMPEG ? false : 'no ffmpeg installed');
+const NO_BROWSER = missingDep('Chrome or Playwright Chromium', findChrome() || findPlaywrightChromium());
+const NO_FFMPEG = missingDep('ffmpeg', HAS_FFMPEG);
+const SKIP = NO_BROWSER || NO_FFMPEG;
 
 function workdir() {
   return mkdtempSync(join(tmpdir(), 'design-spec-motion-'));
@@ -168,6 +170,16 @@ test('a close-up shoots one element at its own scale beside the clip, light and 
   assert.equal(existsSync(join(dir, 'loader-frames')), false, 'frames are removed without --keep-frames');
 });
 
+test('a close-up shoots the colour modes the page ships at its own scale', { skip: SKIP }, () => {
+  const dir = workdir();
+  const url = page(dir, `<style>body{background:#fff}#dot{width:20px;height:20px;background:#a00;animation:slide 1s linear infinite}@keyframes slide{to{transform:translateX(40px)}}
+    @media (prefers-color-scheme: dark) and (min-resolution: 3dppx){body{background:#111}}</style><div id="dot"></div>`);
+  const out = record(['--url', url, '--out', dir, '--name', 'dense', '--viewport', '200x100', '--duration', '200', '--close-up', '#dot', '--close-up-scale', '4']);
+  assert.deepEqual([out.themes, out.closeUp.themes], [['light'], ['light', 'dark']]);
+  assert.deepEqual([out.colorModes.modes, out.closeUp.colorModes.modes], [['light'], ['light', 'dark']]);
+  assert.ok(existsSync(out.closeUp.strips.dark));
+});
+
 test('a clip whose frames are all the same fails, unless it records reduced motion', { skip: SKIP }, () => {
   const dir = workdir();
   const args = ['--url', FIXTURE, '--out', dir, '--name', 'still', '--viewport', '480x320', '--selector', '.panel', '--duration', '400', '--theme', 'light'];
@@ -286,4 +298,16 @@ test('the sheet plays each motion clip and its close-up inline, naming the order
   });
   assert.deepEqual(section.heads, ['Light on the left, dark on the right', 'Close-Up']);
   assert.deepEqual(section.images, [MOTION_ENTRY.clip, MOTION_ENTRY.closeUp.clip]);
+});
+
+test('a close-up with modes of its own is labelled from them, on the sheet and on the card', { skip: NO_BROWSER }, async () => {
+  const { strips, closeUp, ...entry } = MOTION_ENTRY;
+  const page = { ...BASE, round: 1, changes: [], questions: [], colorModes: { modes: ['light'], note: 'light only' } };
+  const clip = { ...entry, themes: ['light'], strips: { light: strips.light }, closeUp: { ...closeUp, themes: ['light', 'dark'] } };
+  const heads = await rendered('sheet.html', 'sheet-data', { ...page, motion: [clip] }, () =>
+    [...document.querySelectorAll('.motion .colhead, .motion .subhead')].map((n) => n.textContent));
+  assert.deepEqual(heads, ['Light', 'Close-Up: Light on the left, dark on the right']);
+  const labels = await rendered('card.html', 'card-data', { ...page, motion: [clip] }, () =>
+    [...document.querySelectorAll('.motion .theme')].map((n) => n.textContent));
+  assert.deepEqual(labels, ['Light', 'Close-up, light', 'Close-up, dark']);
 });

@@ -8,10 +8,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { findChrome } from '../skills/design-spec/scripts/lib/cdp.mjs';
 import { launchBrowser } from '../skills/design-spec/scripts/lib/launch-browser.mjs';
+import { missingDep } from './require-deps.mjs';
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'design-spec');
 const CAPTURE = join(SKILL, 'scripts', 'capture.mjs');
-const NO_CHROME = findChrome() ? false : 'no Chrome, Edge, or Chromium installed';
+const NO_CHROME = missingDep('Chrome, Edge, or Chromium', findChrome());
 const ONE_PIXEL_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 const FIXTURE = `<!doctype html><html><head><style>
@@ -261,6 +262,105 @@ test('a gradient that lets the photo show through still reads as a photo', { ski
     .hero { height: 70vh; background: ${DARK_PHOTO} center / cover; }
     .panel { height: 100%; background-image: linear-gradient(rgba(0, 0, 0, 0.6), transparent); }
   </style></head><body><div class="hero"><div class="panel"></div></div><p>Featured articles</p></body></html>`));
+});
+
+// Each page is light, and shows a dark photo over most of the first screen that only a read of the painted pixels places.
+const PHOTO_HEROES = {
+  'under a small gradient tile': `.hero { background: ${DARK_PHOTO} center / cover; }
+    .panel { height: 100%; background: linear-gradient(#111, #222) 0 0 / 10px 10px no-repeat; }`,
+  'under a gradient clipped to text': `.hero { background: ${DARK_PHOTO} center / cover; }
+    .panel { height: 100%; background: linear-gradient(#111, #222); background-clip: text; }`,
+  'blended with an opaque gradient': `.hero { background: linear-gradient(#777, #888), ${DARK_PHOTO} center / cover; background-blend-mode: multiply; }`,
+  'under a gradient with hex-alpha stops': `.hero { background: ${DARK_PHOTO} center / cover; }
+    .panel { height: 100%; background: linear-gradient(#0000, #00000080); }`,
+  'on a pseudo-element centred by a transform': `.hero::before { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%); background: ${DARK_PHOTO} center / cover; }`,
+  'on a pseudo-element centred by the translate property': `.hero::before { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; translate: -50% -50%; background: ${DARK_PHOTO} center / cover; }`,
+  'on an in-flow pseudo-element narrower than its host': `.hero::before { content: ''; display: block; width: 85%; height: 100%; background: ${DARK_PHOTO} center / cover; }`,
+  'over a fallback of the same colour': `.hero { background: #141414 ${DARK_PHOTO} center / cover; }`,
+  'on a pseudo-element, forced from a cascade layer': `@layer base { .hero::before { content: ''; position: absolute; inset: 0; background: ${DARK_PHOTO} center / cover !important; } }`,
+};
+
+for (const [name, css] of Object.entries(PHOTO_HEROES)) {
+  test(`a light page reads light when its dark photo is ${name}`, { skip: NO_CHROME }, () => {
+    const dir = workdir();
+    assertReadsLightOnly(dir, writePage(dir, 'photo.html', `<!doctype html><html><head><style>
+      body { margin: 0; background: #fff; }
+      .hero { position: relative; height: 70vh; }
+      ${css}
+    </style></head><body><div class="hero"><div class="panel"></div></div><p>Featured articles</p></body></html>`));
+  });
+}
+
+test('a photo on an image element, or under a policy that allows no data: image, still reads as a photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  writeFileSync(join(dir, 'photo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#141414"/></svg>');
+  const page = (name, head, hero) => assertReadsLightOnly(dir, writePage(dir, name, `<!doctype html><html><head>${head}</head>
+    <body style="margin:0;background:#fff">${hero}<p>Featured articles</p></body></html>`));
+  page('img.html', '', '<div style="background:#141414"><img src="photo.svg" style="display:block;width:100%;height:70vh"></div>');
+  page('policy.html', '<meta http-equiv="Content-Security-Policy" content="img-src file:">', '<div style="height:70vh;background:#141414 url(photo.svg) center / cover"></div>');
+});
+
+const darkSvg = (attributes) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' ${attributes}><rect width='100%' height='100%' fill='#141414'/></svg>`)}")`;
+
+for (const [name, attributes, pageStyle = ''] of [
+  ['a ratio and no size', "viewBox='0 0 16 9'"],
+  ['a ratio and no size, on a scaled page,', "viewBox='0 0 16 9'", 'transform: scale(0.98);'],
+  ['a ratio and no size, on a zoomed page,', "viewBox='0 0 16 9'", 'zoom: 0.98;'],
+  ['a ratio and no size, on a page that forces its own box sizes,', "viewBox='0 0 16 9'", '} div:not(.hero), img { width: 50px !important; max-width: 50px !important;'],
+  ['no size and no ratio', ''],
+  ['a width alone', "width='800'"],
+]) {
+  test(`an SVG photo with ${name} is read over all it covers`, { skip: NO_CHROME }, () => {
+    const dir = workdir();
+    assertReadsLightOnly(dir, writePage(dir, 'svg.html', `<!doctype html><html><head><style>
+      body { margin: 0; background: #fff; ${pageStyle} }
+      .hero { height: 70vh; background: ${darkSvg(attributes)} no-repeat; }
+    </style></head><body><div class="hero"></div><p>Featured articles</p></body></html>`));
+  });
+}
+
+test('a picture smaller than its box takes out only the points it covers', { skip: NO_CHROME }, () => {
+  for (const size of ["width='300' height='150'", "width='300' height='150' viewBox='0 0 16 9'"]) {
+    const dir = workdir();
+    const url = writePage(dir, 'tile.html', `<!doctype html><html><head><style>
+      body { margin: 0; background: #fff; }
+      .hero { height: 70vh; background: #1b1b1b ${darkSvg(size)} no-repeat; }
+    </style></head><body><div class="hero"></div><p>Featured articles</p></body></html>`);
+    const [shot] = capture(['--url', url, '--out', dir, '--viewport', '800x600', '--theme', 'dark']);
+    assert.equal(shot.theme, 'dark');
+  }
+});
+
+test('a photo in a data: URL of many megabytes reads as a photo', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  const photo = DARK_PHOTO.replace("%3C/svg%3E", () => `%3C!--${'x'.repeat(16e6)}--%3E%3C/svg%3E`);
+  assertReadsLightOnly(dir, writePage(dir, 'heavy.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .hero { height: 70vh; background: linear-gradient(#0000, #0008), ${photo} center / cover; }
+  </style></head><body><div class="hero"></div><p>Featured articles</p></body></html>`));
+});
+
+test('a panel laid over an image in the same grid cell votes, and the image under it does not', { skip: NO_CHROME }, () => {
+  const dir = workdir();
+  const url = writePage(dir, 'stacked.html', `<!doctype html><html><head><style>
+    body { margin: 0; background: #fff; }
+    .stack { display: grid; }
+    .stack > * { grid-area: 1 / 1; width: 100%; height: 100vh; }
+    .panel { background: #111; }
+  </style></head><body><div class="stack"><img alt="" src="${/url\("(.*)"\)/.exec(DARK_PHOTO)[1].replace('%23141414', '%23fafafa')}"><div class="panel"></div></div></body></html>`);
+  assert.deepEqual(capture(['--url', url, '--out', dir, '--viewport', '800x600', '--theme', 'dark']).map((s) => s.theme), ['dark']);
+});
+
+test('an off-screen picture placed from the right or the bottom leaves the page ground in the vote', { skip: NO_CHROME }, () => {
+  for (const box of ['right: -5000px; top: 0;', 'left: 0; bottom: -5000px;']) {
+    const dir = workdir();
+    assertReadsLightOnly(dir, writePage(dir, 'away.html', `<!doctype html><html><head><style>
+      html { overflow: hidden; }
+      body { margin: 0; min-height: 100vh; background: #fff; }
+      body::before { content: ""; position: absolute; width: 100%; height: 100%; background: ${DARK_PHOTO}; ${box} }
+      .band { height: 30vh; background: #1b1b1b; }
+    </style></head><body><div class="band"></div><p>Featured articles</p></body></html>`));
+  }
 });
 
 test('a dark mode painted as a gradient on <body> counts', { skip: NO_CHROME }, () => {

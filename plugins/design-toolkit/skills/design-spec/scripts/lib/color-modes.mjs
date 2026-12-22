@@ -13,107 +13,134 @@ const MID_GREY = 0.18;
 const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 
-// Runs in the page: whether each point shows a picture (an image element, or a background url) and not the ground,
-// read down the stack of elements there to the first one that paints an opaque colour. A translucent shade still
-// lets the picture under it show. The hit test skips a layer that takes no pointer events, so every layer takes them
-// while it runs; the page is closed after this read.
-function mediaAtPoints(points) {
-  const seeThrough = (colour) => {
-    if (colour === 'transparent') return true;
-    const alpha = colour.match(/^rgba\((?:[^,]*,){3}\s*([\d.]+)(%?)\s*\)$/) || colour.match(/\/\s*([\d.]+)(%?)\s*\)$/);
-    return Boolean(alpha) && parseFloat(alpha[1]) < (alpha[2] ? 100 : 1);
-  };
-  // Opacity applies to the whole subtree, so a parent's opacity also lets the layer below show.
-  const composites = (el) => {
-    for (let n = el; n; n = n.parentElement) {
-      const style = getComputedStyle(n);
-      if (parseFloat(style.opacity) < 1 || style.mixBlendMode !== 'normal') return true;
-    }
-    return false;
-  };
-  // A gradient hides what is under it unless one of its colour stops lets the layer below show.
-  const hidesBelow = (layer) => {
-    if (!/gradient\(/.test(layer) || /transparent/.test(layer)) return false;
-    const alphas = [...layer.matchAll(/rgba\((?:[^,)]*,){3}\s*([\d.]+)(%?)\s*\)|\/\s*([\d.]+)(%?)\s*\)/g)];
-    return alphas.every(([, a1, p1, a2, p2]) => parseFloat(a1 ?? a2) >= (p1 || p2 ? 100 : 1));
-  };
-  // A background-image value split into its layers, top first, at the commas outside any parentheses.
+// Runs in the page: readies it to paint every picture (an image element, or a url() background) as one solid colour in
+// the same box, through `window.paintPictures(colour)`. A point whose pixel changes with that colour shows a picture,
+// so the browser itself answers for size, repeat, clip, position, transform, opacity and blending. Animations stop, so
+// nothing else changes between two shots. The page is closed after this read.
+async function readyPictures() {
+  document.getAnimations().forEach((animation) => animation.pause());
+  const loaded = (src) => Promise.race([
+    new Promise((done) => {
+      const img = new Image();
+      img.onload = () => done(img);
+      img.onerror = () => done(null);
+      img.src = src;
+    }),
+    new Promise((done) => setTimeout(done, 3000, null)),
+  ]);
+  // A background-image value split into its layers, top first, at the commas outside any quotes or parentheses. Both
+  // reads step from mark to mark, since a pattern over a whole data: URL overflows the regex stack at a few megabytes.
   const layersOf = (image) => {
     const layers = [];
     let depth = 0;
+    let quoted = false;
     let from = 0;
-    for (let i = 0; i < image.length; i++) {
-      if (image[i] === '(') depth++;
-      else if (image[i] === ')') depth--;
-      else if (image[i] === ',' && depth === 0) {
-        layers.push(image.slice(from, i));
-        from = i + 1;
+    for (const { 0: mark, index } of image.matchAll(/\\[^]|["(),]/g)) {
+      if (mark === '"') quoted = !quoted;
+      else if (quoted) continue;
+      else if (mark === '(') depth++;
+      else if (mark === ')') depth--;
+      else if (mark === ',' && depth === 0) {
+        layers.push(image.slice(from, index));
+        from = index + 1;
       }
     }
     return [...layers, image.slice(from)];
   };
-  // A pseudo-element's box is not in the element list, so it is placed from its own computed style: a positioned one
-  // by its offsets, any other by whether it is as large as the element it sits in.
-  const pseudoCovers = (el, pseudo, x, y) => {
-    const style = getComputedStyle(el, pseudo);
-    if (style.display === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) === 0) return false;
-    if (style.content === 'none' || style.content === 'normal') return false;
-    const [width, height, left, top] = [style.width, style.height, style.left, style.top].map(parseFloat);
-    if (!(width > 0 && height > 0)) return false;
-    const placed = !Number.isNaN(left) && !Number.isNaN(top);
-    if (placed && style.position === 'fixed') return x >= left && x <= left + width && y >= top && y <= top + height;
-    if (placed && style.position === 'absolute') {
-      // Offsets count from the padding box of the nearest positioned ancestor, or of the page when there is none.
-      let host = el;
-      while (host && getComputedStyle(host).position === 'static') host = host.parentElement;
-      const rect = host ? host.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
-      const [x0, y0] = [rect.left + (host?.clientLeft ?? 0) + left, rect.top + (host?.clientTop ?? 0) + top];
-      return x >= x0 && x <= x0 + width && y >= y0 && y <= y0 + height;
-    }
-    const box = el.getBoundingClientRect();
-    return width >= box.width * 0.9 && height >= box.height * 0.9;
+  const pictureIn = (layer) => {
+    const open = layer.indexOf('url("');
+    if (open < 0) return null;
+    const from = open + 'url("'.length;
+    const close = layer.slice(from).matchAll(/\\[^]|"/g).find(([mark]) => mark === '"');
+    return layer.slice(from, from + close.index).replace(/\\([^])/g, '$1');
   };
-  // Whether the element paints a picture at the point, reading its layers top down: a picture shows, and an opaque
-  // gradient hides whatever is under it. Null when its images decide nothing.
-  const pictureAt = (el, x, y) => {
-    if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|OBJECT|EMBED)$/.test(el.tagName)) return true;
-    for (const pseudo of ['::before', '::after']) {
-      if (/url\(/.test(getComputedStyle(el, pseudo).backgroundImage) && pseudoCovers(el, pseudo, x, y)) return true;
-    }
-    for (const layer of layersOf(getComputedStyle(el).backgroundImage)) {
-      if (/url\(/.test(layer)) return true;
-      if (hidesBelow(layer) && !composites(el)) return false;
-    }
-    return null;
+  // The SVG attributes that give a solid the picture's own sizing. An SVG picture may have only a ratio, or no size at
+  // all, and then scales to its box, yet its natural size still reads as numbers, so its layout as an <img> decides.
+  const FRAME = 1000;
+  const sizingOf = (img) => {
+    const { naturalWidth, naturalHeight } = img;
+    const frame = document.body.appendChild(document.createElement('div'));
+    frame.style.cssText = `all: initial !important; display: block !important; position: fixed !important; visibility: hidden !important; width: ${FRAME}px !important`;
+    frame.append(img);
+    // Offset sizes leave out a transform or zoom on the page, which a client rect would include.
+    const boxAt = (height) => {
+      img.style.cssText = `all: initial !important; display: block !important; height: ${height} !important`;
+      return { width: img.offsetWidth, height: img.offsetHeight };
+    };
+    const own = boxAt('auto');
+    const hasRatio = boxAt(`${own.height * 2}px`).width !== own.width;
+    frame.remove();
+    if (!hasRatio) return `${naturalWidth === 300 ? '' : `width="${naturalWidth}"`} ${naturalHeight === 150 ? '' : `height="${naturalHeight}"`}`;
+    const fillsFrame = own.width === FRAME && naturalWidth !== FRAME;
+    return fillsFrame ? `viewBox="0 0 ${own.width} ${own.height}"` : `width="${naturalWidth}" height="${naturalHeight}"`;
   };
-  const showsMedia = (x, y) => {
-    for (const el of document.elementsFromPoint(x, y)) {
-      const picture = pictureAt(el, x, y);
-      if (picture !== null) return picture;
-      if (!seeThrough(getComputedStyle(el).backgroundColor) && !composites(el)) return false;
+  const solid = (sizing, colour) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${sizing}><rect width="100%" height="100%" fill="${colour}"/></svg>`)}`;
+
+  const backgrounds = [];
+  const boxes = [];
+  for (const el of document.querySelectorAll('*')) {
+    if (/^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName)) boxes.push({ el, width: el.offsetWidth, height: el.offsetHeight, across: el.clientWidth / 2, down: el.clientHeight / 2 });
+    for (const pseudo of ['', '::before', '::after']) {
+      const image = getComputedStyle(el, pseudo || null).backgroundImage;
+      if (image.includes('url(')) backgrounds.push({ el, pseudo, layers: layersOf(image) });
     }
-    return false;
+  }
+  const sizings = new Map();
+  const sources = new Set(backgrounds.flatMap(({ layers }) => layers.map(pictureIn)).filter(Boolean));
+  await Promise.all([...sources].map(async (src) => {
+    const img = await loaded(src);
+    if (img) sizings.set(src, sizingOf(img));
+  }));
+
+  // The first layer in the page wins over every other !important rule, and only a stylesheet reaches a pseudo-element.
+  const sheet = document.createElement('style');
+  document.head.prepend(sheet);
+  const force = (el, styles) => Object.entries(styles).forEach(([name, value]) => el.style.setProperty(name, value, 'important'));
+  window.paintPictures = async (colour) => {
+    const painted = (layer) => {
+      const src = pictureIn(layer);
+      if (!src) return layer;
+      return sizings.has(src) ? `url("${solid(sizings.get(src), colour)}")` : 'none';
+    };
+    const rules = [];
+    backgrounds.forEach(({ el, pseudo, layers }, i) => {
+      const image = layers.map(painted).join(',');
+      if (!pseudo) return force(el, { transition: 'none', 'background-image': image });
+      el.setAttribute(`data-picture-${pseudo.slice(2)}`, i);
+      return rules.push(`[data-picture-${pseudo.slice(2)}="${i}"]${pseudo} { transition: none !important; background-image: ${image} !important; }`);
+    });
+    sheet.textContent = `@layer design-toolkit-pictures { ${rules.join('\n')} }`;
+    // Padding that fills the box leaves the element's own content no room, and moves nothing around it.
+    for (const { el, width, height, across, down } of boxes) {
+      force(el, { transition: 'none', 'box-sizing': 'border-box', width: `${width}px`, height: `${height}px`, padding: `${down}px ${across}px`, background: colour });
+    }
+    await Promise.all([...sizings.values()].map((sizing) => loaded(solid(sizing, colour))));
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   };
-  const hitEveryLayer = Object.assign(document.createElement('style'), {
-    textContent: '*, *::before, *::after { pointer-events: auto !important; }',
-  });
-  document.documentElement.append(hitEveryLayer);
-  return points.map(([x, y]) => showsMedia(x, y));
 }
+
+// The least change in a pixel, out of 255, that counts as a picture showing between black and white.
+const PICTURE_SHOWS = 8;
 
 // The mode is read from rendered pixels under a grid of points, since an app may paint its theme on a wrapper,
 // as a colour, a gradient, an image or a layer that takes no pointer events, and leave <body> white. A point over a
 // photo shows the photo, not the theme, so only the other points vote, unless every point is over one.
 async function renderedMode(page, viewport) {
-  const shot = decodePng(await page.screenshot({ format: 'png', clip: { x: 0, y: 0, width: viewport.width, height: viewport.height, scale: GRID_SHOT_SCALE } }));
-  const pixelAt = (fx, fy) => {
-    const i = (Math.floor(shot.height * fy) * shot.width + Math.floor(shot.width * fx)) * shot.channels;
-    return [shot.pixels[i], shot.pixels[i + 1], shot.pixels[i + 2]];
+  const clip = { x: 0, y: 0, width: viewport.width, height: viewport.height, scale: GRID_SHOT_SCALE };
+  const gridPixels = async () => {
+    const shot = decodePng(await page.screenshot({ format: 'png', clip }));
+    return GRID.flatMap((fx) => GRID.map((fy) => {
+      const i = (Math.floor(shot.height * fy) * shot.width + Math.floor(shot.width * fx)) * shot.channels;
+      return [shot.pixels[i], shot.pixels[i + 1], shot.pixels[i + 2]];
+    }));
   };
-  const grid = GRID.flatMap((fx) => GRID.map((fy) => [fx, fy]));
-  const media = await page.eval(mediaAtPoints, grid.map(([fx, fy]) => [viewport.width * fx, viewport.height * fy]));
-  const points = grid.map(([fx, fy]) => pixelAt(fx, fy));
-  const ground = points.filter((_, i) => !media[i]);
+  await page.eval(readyPictures);
+  const points = await gridPixels();
+  await page.eval(() => window.paintPictures('#000'));
+  const black = await gridPixels();
+  await page.eval(() => window.paintPictures('#fff'));
+  const white = await gridPixels();
+  const ground = points.filter((_, i) => black[i].every((c, k) => Math.abs(c - white[i][k]) < PICTURE_SHOWS));
   const voters = ground.length ? ground : points;
   const darkPoints = voters.filter((p) => luminance(p) < MID_GREY).length;
   return darkPoints > voters.length / 2 ? 'dark' : 'light';
@@ -186,6 +213,8 @@ function turnsDarker(from, to) {
 async function readPage(browser, opts, viewport, look) {
   const page = await openPage(browser, { width: viewport.width, height: viewport.height });
   try {
+    // A content security policy can refuse the solid pictures the vote paints.
+    await page.send('Page.setBypassCSP', { enabled: true });
     await preparePage(page, opts, look);
     const { rootPaint, rootGround, scan } = await page.eval(rootAndScan);
     const rootLightness = rootGround.reduce((sum, c) => sum + luminance(c), 0) / rootGround.length;

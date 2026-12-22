@@ -188,13 +188,14 @@ test('tasteful-ai-look skips block-comment inner lines and trailing comments', (
 test('tasteful-ai-look cuts a comment glued to a value and keeps URLs whole', () => {
   const look = (files) => lintFiles(files).filter((f) => f.id === 'tasteful-ai-look');
   const serif = { 'ground.css': ':root { --ground: #fbf9f5; }\nh1 { font-family: "Fraunces"; }\n' };
-  for (const glued of ['a { background: url(x.png); } // #9caf88\n', 'a { background: url("x.png"); } // #9caf88\n', '.accent { color: #333/* old #9caf88 */; }\n', 'const accent = "#333";// #9caf88\n', 'const x = fn(// #9caf88\n']) {
+  for (const glued of ['a { background: url(x.png); } // #9caf88\n', 'a { background: url("x.png"); } // #9caf88\n', '.accent { color: #333/* old #9caf88 */; }\n', 'const accent = "#333";// #9caf88\n', 'const x = fn(// #9caf88\n',
+    'const x = "url(foo"; // #9caf88\n', "const x = 'a url(foo' + `url(b`; // #9caf88\n"]) {
     assert.deepEqual(look({ ...serif, 'accent.css': glued }), [], glued);
   }
   const accent = '.accent { color: #9caf88; }\n';
   for (const url of ['a { background: url(https://example.com/x.png); }', 'a { background: url(//cdn.example.com/x.png); }',
     'a { background: url(file:///x.png); }', 'a { background: url(https://example.com//x.png); }',
-    'a { background: url( https://example.com//x.png ); }',
+    'a { background: url( https://example.com//x.png ); }', 'const a = "url("; const b = url(https://example.com//x.png);',
     'const re = /\\//;', 'const kinds = [image/*];']) {
     assert.equal(look({ ...serif, 'kept.css': `${url} ${accent}` }).length, 3, url);
   }

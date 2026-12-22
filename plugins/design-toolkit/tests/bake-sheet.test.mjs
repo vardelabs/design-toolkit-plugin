@@ -12,9 +12,10 @@ import { launchBrowser, useBundledChromiumIfNeeded } from '../skills/design-spec
 import { toUrl } from '../skills/design-spec/scripts/lib/page.mjs';
 import { findPlaywrightChromium } from '../skills/design-spec/scripts/lib/playwright-chromium.mjs';
 import { sheetProblems } from '../skills/design-spec/scripts/lib/sheet-check.mjs';
+import { missingDep } from './require-deps.mjs';
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'design-spec');
-const NO_BROWSER = findChrome() || findPlaywrightChromium() ? false : 'no Chrome or Playwright Chromium installed';
+const NO_BROWSER = missingDep('Chrome or Playwright Chromium', findChrome() || findPlaywrightChromium());
 const ONE_PIXEL_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const ONE_PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 
@@ -462,6 +463,34 @@ test('a figure inside an interactive overlay is not a shot and does not stop the
   const seen = await inViewer(`openShot(0); press('ArrowRight'); return caption();`, {
     edit: (data) => { data.interactive[0].overlay.html += '<figure>Chart</figure>'; } });
   assert.match(seen, /^2 of /);
+});
+
+test('an overlay figure with a shot id is not a shot and does not stop the viewer', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`const captions = [];
+    openShot(0);
+    for (let last = ''; caption() !== last; press('ArrowRight')) { last = caption(); captions.push(last); }
+    return { captions, shots: document.querySelectorAll('figure > .open').length };`, {
+    edit: (data) => { data.interactive[0].overlay.html += '<figure id="shot-chart">Chart</figure>'; } });
+  assert.equal(seen.captions.length, seen.shots);
+  assert.match(seen.captions[0], new RegExp(`^1 of ${seen.shots}: `));
+});
+
+test('Back from a shot link closes the viewer, and a later Back with it closed does nothing', { skip: NO_BROWSER }, async () => {
+  const seen = await inViewer(`const isOpen = () => viewer.classList.contains('on');
+    const moved = (go) => new Promise((done) => { window.addEventListener('hashchange', () => setTimeout(done), { once: true }); go(); });
+    const errors = [];
+    window.addEventListener('error', (event) => errors.push(event.message));
+    return (async () => {
+      await moved(() => { location.hash = '#shot-2'; });
+      const linked = isOpen();
+      await moved(() => history.back());
+      const afterBack = { open: isOpen(), inert: document.querySelector('main').inert, hash: location.hash };
+      await moved(() => { location.hash = '#shot-2'; });
+      press('Escape');
+      await moved(() => history.back());
+      return { linked, afterBack, closed: isOpen(), errors };
+    })();`);
+  assert.deepEqual(seen, { linked: true, afterBack: { open: false, inert: false, hash: '' }, closed: false, errors: [] });
 });
 
 test('a shot path that leaves shots/ is refused, by .. or by a symlink', () => {
