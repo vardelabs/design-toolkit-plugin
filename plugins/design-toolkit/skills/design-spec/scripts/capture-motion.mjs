@@ -336,28 +336,25 @@ async function main() {
   mkdirSync(opts.out, { recursive: true });
   useBundledChromiumIfNeeded();
   // The scale is fixed when the browser launches, so each pass gets a browser at its own scale.
+  // A page can choose its theme by resolution, so each pass also reads its own colour modes.
   const results = [];
-  let plan;
   for (const pass of passes(opts)) {
     const browser = await launchBrowser({ scale: pass.scale });
     try {
-      plan ??= await readColorModes(browser, opts);
-      results.push(await recordPass(browser, opts, pass, plan.themes, plan.looks));
+      const { themes, looks, report } = await readColorModes(browser, opts);
+      results.push({ ...await recordPass(browser, opts, pass, themes, looks), themes, colorModes: report });
     } finally {
       await browser.close();
     }
   }
-  const { themes, report } = plan;
   const [clip, close] = results;
   console.log(JSON.stringify({
     ...clip,
     ...(close && { closeUp: close }),
-    themes,
     fps: opts.fps,
     frames: opts.frames,
     durationMs: opts.durationMs,
     reducedMotion: opts.reducedMotion,
-    colorModes: report,
   }, null, 2));
 }
 

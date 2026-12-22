@@ -8,12 +8,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findChrome } from '../skills/design-spec/scripts/lib/cdp.mjs';
 import { hostRestrictsUserNamespaces, launchBrowser, useBundledChromiumIfNeeded } from '../skills/design-spec/scripts/lib/launch-browser.mjs';
 import { findPlaywrightChromium } from '../skills/design-spec/scripts/lib/playwright-chromium.mjs';
+import { missingDep } from './require-deps.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL = join(PLUGIN, 'skills', 'site-taste');
 const LANDING = join(PLUGIN, 'tests', 'fixtures', 'site-taste-landing', 'index.html');
 const BROWSER = findChrome() || findPlaywrightChromium();
-const NO_CHROME = BROWSER ? false : 'no Chrome, Edge, or Chromium installed';
+const NO_CHROME = missingDep('Chrome, Edge, or Chromium', BROWSER);
 
 // The vendored inspector launches Chrome with upstream's flags only, so on a host that blocks the sandbox the test hands it a wrapper.
 function browserForInspector() {

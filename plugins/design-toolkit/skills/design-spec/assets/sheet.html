@@ -534,16 +534,25 @@
   }
 
   // A motion clip is one GIF with the colour modes side by side, in the order they were captured, so one
-  // playback compares them frame for frame. The close-up is the same clip of one element at a larger scale.
+  // playback compares them frame for frame. The close-up is the same clip of one element at a larger scale,
+  // where a page can ship other modes, so each clip names its own.
+  function sidesOf(clip) {
+    const names = (clip.themes ?? THEMES).map((t) => (t === 'light' ? 'Light' : 'Dark'));
+    return names.length > 1 ? `${names[0]} on the left, ${names[1].toLowerCase()} on the right` : names[0];
+  }
+
   function motionSection() {
-    const names = THEMES.map((t) => (t === 'light' ? 'Light' : 'Dark'));
-    const order = names.length > 1 ? `${names[0]} on the left, ${names[1].toLowerCase()} on the right` : names[0];
     const blocks = data.motion.map((m) => {
       const wrap = el('div', 'motion');
       wrap.append(el('h3', '', m.label));
       if (m.lookFor) wrap.append(lookFor(m.lookFor));
-      wrap.append(el('div', 'colhead', order), shot(m.clip, `${m.label}, ${order}`));
-      if (m.closeUp) wrap.append(el('div', 'subhead', 'Close-Up'), shot(m.closeUp.clip, `${m.label}, close-up, ${order}`));
+      const sides = sidesOf(m);
+      wrap.append(el('div', 'colhead', sides), shot(m.clip, `${m.label}, ${sides}`));
+      if (m.closeUp) {
+        const closeSides = sidesOf(m.closeUp);
+        const head = closeSides === sides ? 'Close-Up' : `Close-Up: ${closeSides}`;
+        wrap.append(el('div', 'subhead', head), shot(m.closeUp.clip, `${m.label}, close-up, ${closeSides}`));
+      }
       return wrap;
     });
     return section('Motion', ...blocks);

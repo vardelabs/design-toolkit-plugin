@@ -7,9 +7,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome } from '../skills/design-spec/scripts/lib/cdp.mjs';
 import { RULE_IDS, merge } from '../skills/ui-inspect/scripts/lib/rules.mjs';
+import { missingDep } from './require-deps.mjs';
 
 const INSPECT = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'ui-inspect', 'scripts', 'inspect.mjs');
-const NO_CHROME = findChrome() ? false : 'no Chrome, Edge, or Chromium installed';
+const NO_CHROME = missingDep('Chrome, Edge, or Chromium', findChrome());
 const LONG = 'Synthetic running text for the fixture page that keeps going well past one short line of copy. '.repeat(3);
 
 // Each block trips one rule; the ids in the comments are the rules the test expects to fire.
@@ -441,7 +442,7 @@ test('every kept rule fires on the broken fixture, and a FAIL exits 1', { skip: 
 
 // Fontconfig reads only the DejaVu folder, so the host has no emoji font, as on a bare Linux server.
 const DEJAVU = '/usr/share/fonts/truetype/dejavu';
-const NO_EMOJI_HOST = process.platform === 'linux' && existsSync(DEJAVU) ? false : 'needs Linux fontconfig and DejaVu';
+const NO_EMOJI_HOST = missingDep('Linux fontconfig and DejaVu', process.platform === 'linux' && existsSync(DEJAVU), 'needs Linux fontconfig and DejaVu');
 
 test('an emoji on a host with no emoji font is a tofu FAIL, and a covered accent is not', { skip: NO_CHROME || NO_EMOJI_HOST }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'ui-inspect-fonts-'));

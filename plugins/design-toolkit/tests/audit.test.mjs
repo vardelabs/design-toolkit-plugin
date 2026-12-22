@@ -10,10 +10,11 @@ import { launchBrowser } from '../skills/design-spec/scripts/lib/launch-browser.
 import { order } from '../skills/design-audit/scripts/audit.mjs';
 import { AREAS } from '../skills/design-audit/scripts/lib/lint-rules.mjs';
 import { lint } from '../skills/design-audit/scripts/lint.mjs';
+import { missingDep } from './require-deps.mjs';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const AUDIT = join(SKILLS, 'design-audit', 'scripts', 'audit.mjs');
-const NO_CHROME = findChrome() ? false : 'no Chrome, Edge, or Chromium installed';
+const NO_CHROME = missingDep('Chrome, Edge, or Chromium', findChrome());
 
 // One planted tell per line, named by the rule that should find it.
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Fixture</title><link rel="stylesheet" href="app.css"></head>
