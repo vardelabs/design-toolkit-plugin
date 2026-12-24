@@ -10,6 +10,7 @@ A Claude Code plugin for reviewing UI work the way a product design team does. I
 - **site-taste** gives a marketing page an art direction: a direction dealt from a library of studied sites, a measured house style, and a screenshot critique loop.
 - **design-system-doc** writes a repo's `DESIGN.md` from its real tokens. It cites each value to its file and line, and turns each gap into an open question.
 - **draw-icons** draws custom SVG icons fitted to a product's look, and checks each icon on a rendered contact sheet.
+- **ui-layout** sets how application screens are laid out while they are built: what data earns a place, how it is grouped, and what to remove. A hook gives an agent the short copy and layout rules the first time it touches UI code.
 - **ui-motion** sets how app interactions move: whether an element animates at all, its easing and duration, press states, popovers that open from their trigger, and tooltip timing.
 
 ## Install
