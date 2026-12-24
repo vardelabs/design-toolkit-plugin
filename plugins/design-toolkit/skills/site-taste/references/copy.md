@@ -155,6 +155,7 @@ the client confirms or replaces it.
 
 - Verbs and adjectives of the genre: unlock, unleash, supercharge, elevate, empower, streamline,
   seamless, effortless, robust, cutting-edge, next-generation, world-class, all-in-one, blazing fast.
+  "Seamlessly" is fine beside a verb that says what happens: "seamlessly connect them to your systems".
 - Labels pretending to be editorial: "Field notes", "The details", "Our philosophy", "Quietly trusted
   by". A section heading can simply be "Pricing".
 - Furniture text: locale or time strips, "Est. 2024", coordinates, version stamps, "Scroll", "(Scroll

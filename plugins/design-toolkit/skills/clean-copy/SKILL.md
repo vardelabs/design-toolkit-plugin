@@ -1,11 +1,25 @@
 ---
 name: clean-copy
-description: Cuts interface copy that should not exist (captions that restate a label, hints that pre-empt a worry the user never had, warnings that are scar tissue from a fixed bug, strings that describe the stack, the server, or a stored field) and tightens what survives. Use when writing or reviewing any user-facing string (labels, hints, empty states, toasts, confirmations, error messages, button text), or on "clean up the copy", "tighten this text", "review the UI copy". Do NOT use for marketing or long-form prose, for legal or compliance text, or for code comments (that is build-standards:code-quality).
+description: Cuts interface copy that should not exist (captions that restate a label, hints that pre-empt a worry the user never had, warnings that are scar tissue from a fixed bug, strings that describe the stack, the server, or a stored field) and tightens what survives. Use BEFORE writing the text of any screen, and when writing or reviewing any user-facing string (labels, hints, empty states, toasts, confirmations, error messages, button text), or on "clean up the copy", "tighten this text", "review the UI copy". Do NOT use for marketing or long-form prose, for legal or compliance text, or for code comments (that is build-standards:code-quality).
 ---
 
 # Clean Copy
 
 Most bad copy is not badly written. It is copy that should not be on the screen. Editing it for tone only makes the wrong thing read better. So the first question is never "how should this be phrased". It is **should this exist**.
+
+## When You Write a Screen
+
+Most of this copy is written by the agent that builds the screen, one reasonable line at a time. So start from none:
+
+- **One label per field, heading, or control, and nothing under it.** Secondary text is an exception you can defend with the ladder, never a slot to fill. If a component has a `description` or `hint` prop, leave it off.
+- **A detail that is useful but not needed goes in a tooltip,** on an element that keyboard and touch can reach. If the user needs it to act, it goes on the page. If nobody would miss it, it goes nowhere.
+- **State each fact once per page.** A count in the heading does not come back in the tab and the footer.
+- **Use one term per concept on every screen.** Search the app for the word it already uses before you choose one.
+- **Buttons name the action and the thing:** "Create project", not "Submit".
+- **Write plain statements.** No slogans, no cute headings, and no "X, not Y" contrast.
+- **Do not join words with a separator character,** such as `·` or `|`. Put the values in their own elements with space between them.
+
+Then make a finishing pass on the rendered screen. List every string that is not data, and walk each one that you added or changed down the ladder. Report the others and leave them. Expect to delete some. If you delete none, read the list again as someone who opens this screen every day.
 
 ## The Ladder
 

@@ -55,6 +55,7 @@ function exempt(rule, ctx) {
   }
   if (rule.id === 'shadow') return ctx.inUi;
   if (COPY_RULES.has(rule.id) || rule.id === 'cta-copy' || rule.id === 'emoji' || rule.id === 'oops-copy') return COMMENT_LINE.test(ctx.line);
+  if (rule.id === 'secondary-text' || rule.id === 'text-separator') return COMMENT_LINE.test(ctx.line);
   return false;
 }
 
@@ -64,11 +65,37 @@ const SCRIPT = new Set(['.js', '.jsx', '.ts', '.tsx']);
 const COPY_RULES = new Set(['copy', 'theater-slop-phrase']);
 const shownText = (line) => [...line.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1|>([^<>{}]+)</g)].map((m) => m[2] ?? m[3]).join(' ');
 
+// An expression in a template literal is data, whatever braces it nests.
+function dropInterpolations(text) {
+  let kept = '';
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (depth === 0 && text.startsWith('${', i)) { depth = 1; i++; }
+    else if (depth === 0) kept += text[i];
+    else if (text[i] === '{') depth++;
+    else if (text[i] === '}') depth--;
+  }
+  return kept;
+}
+
+// A slot's text can start on a later line, so its first word joins the tag that ends this one.
+function slotText({ code, textBelow }) {
+  const text = dropInterpolations(code.trimEnd());
+  const wraps = text.endsWith('>') && !text.endsWith('=>');
+  return wraps ? text + (textBelow().match(/^\s*([a-z]\w*)/i)?.[1] ?? '') : text;
+}
+
+function textFor(rule, ctx, script) {
+  if (rule.id === 'secondary-text') return slotText(ctx);
+  if (rule.id === 'text-separator') return ctx.code;
+  return script && COPY_RULES.has(rule.id) ? shownText(ctx.line) : ctx.line;
+}
+
 function lineFindings(ctx, rules, script) {
   const findings = [];
   for (const rule of rules) {
-    if (exempt(rule, ctx) || rule.unless?.test(ctx.line) || rule.unlessAbove?.test(ctx.above)) continue;
-    const m = (script && COPY_RULES.has(rule.id) ? shownText(ctx.line) : ctx.line).match(rule.re);
+    if (exempt(rule, ctx) || rule.unless?.test(ctx.line) || rule.unlessAbove?.test(ctx.above) || rule.unlessTag?.test(ctx.tag)) continue;
+    const m = textFor(rule, ctx, script).match(rule.re);
     if (m) findings.push({ level: rule.level, id: rule.id, area: rule.area, match: m[0].trim().slice(0, 70), message: rule.message });
   }
   return findings;
@@ -152,6 +179,19 @@ function stripComments(line, inBlock) {
   return { code: code + line.slice(at), inBlock: false };
 }
 
+// Blanks each closed HTML comment and keeps its line breaks, so line numbers hold. An opener that never closes is text.
+function blankHtmlComments(source) {
+  let kept = '';
+  let at = 0;
+  for (;;) {
+    const open = source.indexOf('<!--', at);
+    const close = open < 0 ? -1 : source.indexOf('-->', open + 4);
+    if (close < 0) return kept + source.slice(at);
+    kept += source.slice(at, open) + source.slice(open, close).replace(/[^\r\n]/g, '');
+    at = close + 3;
+  }
+}
+
 // Tags, parentheses and Svelte `{#if}` blocks that a line opens or closes and does not balance itself.
 const BLOCK_TOKEN = /<(\/?)([A-Za-z][\w.:-]*)([^<>]*)|\{([#/])if\b|[()]/g;
 const VOID_TAG = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
@@ -195,14 +235,28 @@ function openLinesAbove(lines) {
   return open.join('\n');
 }
 
+// The tag still open at the end of this line, from its `<` on, or '' when none is. A `>` in an arrow or a prop's `{}` closes nothing.
+// The cap keeps a tag that never closes from making a long file slow.
+const MAX_TAG_CHARS = 2000;
+function openTag(tag, code) {
+  const text = `${tag} ${code}`.replaceAll('=>', '  ').replace(/\{[^{}]*\}/g, '{}');
+  const start = text.lastIndexOf('<');
+  return start >= 0 && /^<[A-Za-z]/.test(text.slice(start)) && !text.includes('>', start) ? text.slice(start, start + MAX_TAG_CHARS) : '';
+}
+
+const MAX_BLANK_LINES = 20;
+
 // Paths read from the folder that was scanned (src/app.css), whatever directory the audit ran from.
 function scanFile({ path, root, label }, rules, scanRules, hits) {
   const file = (path === root ? basename(path) : join(label, relative(root, path))).split('\\').join('/');
   const script = SCRIPT.has(extname(path));
   const findings = [];
-  let inCode = false, inComment = false, selector = '', pending = '';
+  let inCode = false, inComment = false, selector = '', pending = '', tag = '';
   const above = [];
-  readFileSync(path, 'utf8').split(/\r?\n/).forEach((line, i) => {
+  const source = readFileSync(path, 'utf8');
+  // In a script `<!--` is only ever text in a string.
+  const shown = (script ? source : blankHtmlComments(source)).split(/\r?\n/);
+  source.split(/\r?\n/).forEach((line, i) => {
     const linesAbove = openLinesAbove(above);
     above.push(line);
     if (above.length > 2) above.shift();
@@ -213,11 +267,13 @@ function scanFile({ path, root, label }, rules, scanRules, hits) {
     if (/<(pre|code)\b/i.test(line)) inCode = true;
     const codeLine = inCode || /<(pre|code|kbd|samp)\b/i.test(line);
     if (/<\/(pre|code)>/i.test(line)) inCode = false;
-    const stripped = stripComments(line, inComment);
+    const stripped = stripComments(shown[i], inComment);
     inComment = stripped.inBlock;
+    const tagAbove = tag;
+    tag = openTag(tag, stripped.code);
     // Minified or data lines say nothing about a design choice; a marked line was kept on purpose.
     if (line.length > 2000 || /design-audit-ignore|taste-skill-ignore/.test(line)) return;
-    const ctx = { line, above: linesAbove, selector, inUi, codeLine };
+    const ctx = { line, code: stripped.code, textBelow: () => shown.slice(i + 1, i + 1 + MAX_BLANK_LINES).find((below) => below.trim()) ?? '', above: linesAbove, tag: tagAbove, selector, inUi, codeLine };
     for (const f of lineFindings(ctx, rules, script)) findings.push({ ...f, file, line: i + 1 });
     if (!codeLine && !COMMENT_ONLY.test(stripped.code)) recordFirstHits(stripped.code, { file, line: i + 1 }, scanRules, hits);
   });
