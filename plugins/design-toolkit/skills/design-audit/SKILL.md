@@ -46,7 +46,7 @@ Add each problem you see to the `findings` list in `card.json`, as `{ "level": "
 Keep the list in the fix order, which `audit.mjs` already applies to its own findings. Insert yours where they belong:
 
 1. **idea**: the copy says nothing specific, or placeholder text shipped. For a string that should not exist or says too much, use `clean-copy`'s ladder and name the rung it failed.
-2. **hierarchy**: no single dominant element on a screen.
+2. **hierarchy**: no single dominant element on a screen. On an app screen, judge this, the data shown, and the behavior of rows, lists, dialogs, and loading by `design-toolkit:ui-layout`.
 3. **composition**: edges, spacing, overflow, cut or covered content.
 4. **type**: scale, measure, faces, sizes.
 5. **imagery**: weak pictures, emoji as icons, broken images.
