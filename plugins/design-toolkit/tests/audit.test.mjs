@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -78,6 +78,14 @@ test('a folder or file whose name holds "lock" is still scanned', () => {
 test('in script, copy is read from strings, not from identifiers', () => {
   const copy = lint([join(fixture(), 'src')]).findings.filter((f) => f.id === 'copy');
   assert.deepEqual(copy.map((f) => f.file), ['src/index.html']);
+});
+
+test('both linters flag "seamless" as a label and pass "seamlessly" beside a verb', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'design-audit-test-'));
+  writeFileSync(join(dir, 'page.html'), '<p>A seamless experience.</p>\n<p>We seamlessly connect them to your systems.</p>');
+  assert.deepEqual(lint([dir]).findings.filter((f) => f.id === 'copy').map((f) => f.line), [1]);
+  const { stdout } = spawnSync(process.execPath, [join(SKILLS, 'site-taste', 'scripts', 'lint.mjs'), dir], { encoding: 'utf8' });
+  assert.deepEqual([...stdout.matchAll(/page\.html:(\d+)\s+seamless/g)].map((hit) => hit[1]), ['1'], stdout);
 });
 
 test('two roots with the same folder name are told apart by their path', () => {

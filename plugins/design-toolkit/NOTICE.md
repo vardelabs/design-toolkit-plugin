@@ -39,3 +39,10 @@ Four checks take their ideas from birep's gist "LLM UI Smells & How to Avoid The
 **Author:** Emil Kowalski
 **License:** MIT, in `skills/ui-motion/LICENSE`
 **What changed:** `skills/ui-motion/UPSTREAM`
+
+## Repeated AI UI Mistakes
+
+Many of the rules for app screens take their ideas from grant's X post on the UI mistakes AI coding agents repeat: `skills/ui-layout/SKILL.md`, "When You Write a Screen" in `skills/clean-copy/SKILL.md`, the short rules in `hooks/ui-rules-on-edit.mjs`, and the `secondary-text` and `text-separator` rules in `skills/design-audit/scripts/lib/lint-rules.mjs`. The prose, patterns, and fixtures are our own; a few short example strings are quoted from the post.
+
+**Original work:** https://x.com/gwevans6/status/2135441238375489556
+**Author:** grant (@gwevans6)

@@ -47,6 +47,6 @@ Put one of these under Banned Patterns only when the repo shows it is unwanted. 
 - Violet or blue-violet accents picked by default rather than by the brand.
 - Pure black (`#000`) text or grounds where the palette has an off-black.
 - Three equal cards in a row as the default feature layout.
-- Stock copy: "Elevate", "Seamless", "Unleash", "Next-gen"; placeholder names such as "John Doe" or "Acme".
+- Stock copy: "Elevate", "Seamless experience", "Unleash", "Next-gen"; placeholder names such as "John Doe" or "Acme".
 - Filler hints such as "Scroll to explore", and bouncing arrows.
 - A spinner where a skeleton of the real layout fits.

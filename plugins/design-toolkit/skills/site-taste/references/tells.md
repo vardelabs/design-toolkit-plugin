@@ -96,7 +96,7 @@ against 57% of weak ones.
 
 ## 6. Copy tells
 
-Flagged by `lint.mjs`: the genre's verbs and adjectives (unlock, supercharge, seamless, elevate,
+Flagged by `lint.mjs`: the genre's verbs and adjectives (unlock, supercharge, "seamless experience", elevate,
 effortless, cutting-edge, all-in-one …); the correction ("not just X, it's Y"); tricolon headlines;
 "Get started" and "Learn more" as labels; more than a handful of em dashes; lorem ipsum. See
 `copy.md` §6.

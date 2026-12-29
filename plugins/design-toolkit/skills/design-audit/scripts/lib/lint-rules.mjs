@@ -14,10 +14,11 @@ const SITE = ['site'];
 // A rule with `unless` stays quiet when that pattern shows on the line, or `unlessAbove` on one of the two lines
 // above it that no later line closes. Rendering an element only under a condition is the one sign in source that
 // the state it shows can change. A line above governs the element only when it opens a block, not when its
-// condition or tag closes on that line.
+// condition or tag closes on that line. `unlessTag` reads the whole tag a prop belongs to, however many lines it spans.
 const CONDITIONAL = /&&|\?\s*[(<]|\bv-(if|show)\b|\{#if\b|\*ngIf\b|\bx-show\b/;
 const OPENS_CONDITIONAL = /(?:&&|\?)\s*\(?\s*$|\{#if\b[^}\n]*\}\s*$|^(?![^\n]*(?:<\/|\/>))[^\n]*(?:\bv-(?:if|show)\b|\*ngIf\b|\bx-show\b)/m;
 const NOT_A_STATUS = /<(button|option|a|td)\b|role\s*=\s*["'](tab|option|radio)["']/;
+const EMPTY_OR_ERROR = /<\w*(?:Empty|Error|Alert)|\bclass(?:Name)?=["'][^"']*\b(?:empty|error|alert)\b|role\s*=\s*["']alert/;
 const anyOf = (...patterns) => new RegExp(patterns.map((re) => re.source).join('|'), 'm');
 
 export const RULES = [
@@ -35,7 +36,7 @@ export const RULES = [
   { level: 'FAIL', id: 'hairline', modes: SITE, area: 'detail', re: /<hr\b|\bdivide-[xy](-\d|\b)|\b(h|w)-px\b|border-(top|bottom|left|right)\s*:\s*(0?\.5|1)px|\bborder-[tblrxy](?![-\w])|\bborder-[tblrxy]-(?!0\b|none)\[?1?(px)?\]?(?=["'\s`])|height\s*:\s*1px/, message: 'Thin rule or divider line. Separate with space, tone, or scale.' },
   { level: 'WARN', id: 'outlined-box', modes: SITE, area: 'detail', re: /border\s*:\s*1px\s+solid|\bborder\b(?=[^"'`]*\brounded)/, message: 'A 1px outlined box. Prefer a filled surface or no box.' },
   { level: 'WARN', id: 'glass', modes: BOTH, area: 'detail', re: /backdrop-blur|backdrop-filter\s*:/, message: 'Backdrop blur. One sticky bar at most; glass cards are a tell.' },
-  { level: 'WARN', id: 'copy', modes: BOTH, area: 'idea', re: /\b(unlock|unleash|supercharge|seamless(ly)?|elevate|empower(s|ing)?|revolutioni[sz]e|game[- ]chang(er|ing)|cutting[- ]edge|next[- ]gen(eration)?|world[- ]class|best[- ]in[- ]class|all[- ]in[- ]one|effortless(ly)?|blazing(ly)?[- ]fast|lightning[- ]fast|reimagin(e|ed|ing)|delve|tapestry|leverage|synergy|streamline|robust|holistic|turbocharge|transform the way|take your .{1,30} to the next level|say goodbye to|in today'?s|the future of|built for the modern|more than (just )?a)\b/i, message: 'Stock marketing phrase. Say the specific thing it does.' },
+  { level: 'WARN', id: 'copy', modes: BOTH, area: 'idea', re: /\b(unlock|unleash|supercharge|seamless|elevate|empower(s|ing)?|revolutioni[sz]e|game[- ]chang(er|ing)|cutting[- ]edge|next[- ]gen(eration)?|world[- ]class|best[- ]in[- ]class|all[- ]in[- ]one|effortless(ly)?|blazing(ly)?[- ]fast|lightning[- ]fast|reimagin(e|ed|ing)|delve|tapestry|leverage|synergy|streamline|robust|holistic|turbocharge|transform the way|take your .{1,30} to the next level|say goodbye to|in today'?s|the future of|built for the modern|more than (just )?a)\b/i, message: 'Stock marketing phrase. Say the specific thing it does.' },
   { level: 'WARN', id: 'cta-copy', modes: BOTH, area: 'idea', re: />\s*(Learn more|Get started|Click here|Read more|Discover more|Explore now|Submit)\s*</i, message: 'Generic button label. Name the action or the thing.' },
   { level: 'WARN', id: 'oops-copy', modes: ['app'], area: 'idea', re: /["'`>]\s*(Oops|Uh oh|Whoops)\b/i, message: 'Cute error copy. Say what failed and what to do.' },
   { level: 'WARN', id: 'default-font', modes: SITE, area: 'type', re: /family=(Inter|Poppins|Montserrat|Roboto|Open\+Sans|Space\+Grotesk|Instrument\+Serif|Playfair\+Display|Plus\+Jakarta\+Sans|Outfit|Sora|Lato|Nunito|Raleway)\b|font-family\s*:\s*["']?(Inter|Poppins|Montserrat|Roboto|Space Grotesk|Instrument Serif|Playfair Display|Plus Jakarta Sans|Outfit|Sora)\b/, message: 'A default typeface.' },
@@ -68,6 +69,8 @@ export const RULES = [
   // From birep's "LLM UI Smells" gist (see NOTICE.md).
   { level: 'WARN', id: 'fake-telemetry', modes: BOTH, area: 'detail', re: /(?:\b(?:badge|pill|chip|status|indicator)\b|\banimate-(?:pulse|ping)\b|<Badge\b)[^\n]*?>\s*(?:[●•]\s*)?(?:active|live|verified|synced|online|connected|operational|secure|system ready|all systems operational)\s*</i, unless: anyOf(CONDITIONAL, NOT_A_STATUS), unlessAbove: anyOf(OPENS_CONDITIONAL, NOT_A_STATUS), message: 'A status badge with fixed text on a state that never changes. Show a badge only for an exceptional or in-flight state.' },
   { level: 'WARN', id: 'card-inception', modes: BOTH, area: 'composition', re: /^[^{}<+~;]*?\.(?:[\w-]+-)?(?:card|tile)(?![\w-])(?=[^{},;]*[{,])[^{},;+~<]*?[\s>]\.(?:[\w-]+-)?(?:card|tile)(?![\w-])|["'`](?=[^"'`]*\babsolute\b)(?=[^"'`]*(?<![\w-])-top-(?:[2-9]|1\d|\[))(?=[^"'`]*\brounded-full\b)(?=[^"'`]*(?<![\w-])(?:left|inset-x)-)[^"'`]+/, message: 'A card inside a card, or a pill tab on a card edge. Separate with space and type scale.' },
+  { level: 'WARN', id: 'secondary-text', modes: ['app'], area: 'idea', re: /(?:^|\s)(?:description|hint|helperText|helpText|subtitle|sub-?label|caption)=\{?\s*["'`][^"'`]*[a-z]|\bclass(?:Name)?=["'](?:[^"']*[\s-])?(?:hint|help-text|helper-text|sub-?label|subtitle|caption)(?=[\s"'])[^"']*["'][^>]*>\s*[a-z]|<(?:Card|Form|Field)Description\b[^>]*>\s*[a-z]/i, unless: anyOf(CONDITIONAL, EMPTY_OR_ERROR), unlessAbove: anyOf(OPENS_CONDITIONAL, EMPTY_OR_ERROR), unlessTag: EMPTY_OR_ERROR, message: 'Secondary text beside a label or heading. Cut it unless the user cannot act without it.' },
+  { level: 'WARN', id: 'text-separator', modes: ['app'], area: 'composition', re: /[\w})>]\s*(?:[·•]|&middot;|&bull;)\s*[\w{<$]/, unless: /<title\b|\bblock title\b|\bdocument\.title\b/i, message: 'Words joined by a separator character. Give each value its own element, with space between.' },
 ];
 
 const hexColour = /#([0-9a-f]{6}|[0-9a-f]{3})\b/gi;

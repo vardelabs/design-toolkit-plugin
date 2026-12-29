@@ -43,7 +43,9 @@ Label each state **Real server** or **Fixture: <what>**. Fixtures use synthetic 
 
 ## Step 2: Capture
 
-First run `design-toolkit:ui-inspect` on each screen and fixture state, with the same `--viewport`, `--theme-toggle`, `--cookies`, `--wait-for`, `--settle`, and `--blur` you will capture with, from inside the app's repo so it reads the repo's `.design-toolkit.json`. Fix every FAIL before you capture; a shot of a broken screen goes back for another round. Keep each `--json` report for the full sheet.
+Cut the text first. When the change adds or edits text a user sees, list each new string and walk it down `design-toolkit:clean-copy`'s ladder, and delete what the user can act without. When the change builds or alters an app screen, also run `design-toolkit:ui-layout`'s removal pass on what it changed. When the ask is only to show a screen, edit nothing. A reviewer should never be the one to find a sublabel nobody needs.
+
+Then run `design-toolkit:ui-inspect` on each screen and fixture state, with the same `--viewport`, `--theme-toggle`, `--cookies`, `--wait-for`, `--settle`, and `--blur` you will capture with, from inside the app's repo so it reads the repo's `.design-toolkit.json`. Fix every FAIL before you capture; a shot of a broken screen goes back for another round. Keep each `--json` report for the full sheet.
 
 Use `scripts/capture.mjs`. It drives Chrome headless (Node 22+, no npm install), so every shot is a fresh paint of the final layout. It looks for `CHROME_PATH`, then an installed Chrome, Edge, or Chromium, then a Chromium that Playwright downloaded (`PLAYWRIGHT_BROWSERS_PATH`, `~/.cache/ms-playwright`, `~/Library/Caches/ms-playwright`, or `%LOCALAPPDATA%\ms-playwright`).
 
