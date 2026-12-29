@@ -11,11 +11,13 @@ Most bad copy is not badly written. It is copy that should not be on the screen.
 
 Most of this copy is written by the agent that builds the screen, one reasonable line at a time. So start from none:
 
+- **Write the title and the buttons first.** Read them alone, then add text only for what someone could still get wrong. What you add must still pass the ladder.
 - **One label per field, heading, or control, and nothing under it.** Secondary text is an exception you can defend with the ladder, never a slot to fill. If a component has a `description` or `hint` prop, leave it off.
 - **A detail that is useful but not needed goes in a tooltip,** on an element that keyboard and touch can reach. If the user needs it to act, it goes on the page. If nobody would miss it, it goes nowhere.
 - **State each fact once per page.** A count in the heading does not come back in the tab and the footer.
 - **Use one term per concept on every screen.** Search the app for the word it already uses before you choose one.
-- **Buttons name the action and the thing:** "Create project", not "Submit".
+- **Buttons name the action and the thing:** "Create project", not "Submit". Read the handler before you name one. If it only sends a request to the owner, the button says "Request access", not "Join".
+- **Never guess a fact.** When the code does not settle a deadline, a policy, or a guarantee, ask, or flag it in your report, and keep it off the screen.
 - **Write plain statements.** No slogans, no cute headings, and no "X, not Y" contrast.
 - **Do not join words with a separator character,** such as `·` or `|`. Put the values in their own elements with space between them.
 
@@ -26,7 +28,7 @@ Then make a finishing pass on the rendered screen. List every string that is not
 Walk a string down these rungs in order. Stop at the first one that fires, and cut.
 
 **1. Does this need to surface at all?**
-Would the user ever have wondered about this, unprompted? If they would never have thought to ask, the copy does not answer a question. It plants one. Nobody opens an avatar cropper wondering whether the circle is a true circle. A caption reading "the preview is rendered at the exact size used on your profile" makes them wonder whether it might not be.
+Would the user ever have wondered about this, unprompted? If they would never have thought to ask, the copy does not answer a question. It plants one. Nobody opens an avatar cropper wondering whether the circle is a true circle. A caption reading "the preview is rendered at the exact size used on your profile" makes them wonder whether it might not be. A fact that would change their choice passes this rung even if they would never think to ask: see What Survives.
 
 **2. Does the caption need to exist?**
 A caption earns its place only when the value is meaningless without it. If the label, the field, or the value beside it already says the thing, the caption is noise. A field labelled "Retry limit" does not need "how many times we retry" beneath it. A bare "30" does need "seconds" beside it, so that one stays.
@@ -65,6 +67,8 @@ Copy stays when the user cannot act without it:
 - Units, scale, or format on a bare value.
 
 The first example is one sentence. Had it gone on with *"Only use this when a sync is stuck"*, that half would go: it tells the user when they may press a button they can already see. Keep the consequence, cut the permission slip.
+
+Before a choice the user commits to, check the facts they decide on: how many items it covers, who gets access, when it ends, what it costs or what is still due, and whether it can be undone. State only the ones the screen does not already show and the user could get wrong. Put the fact in the title or the button when it fits: "Delete 240 contacts" needs no line about how many.
 
 ## Error Messages
 
