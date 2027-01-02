@@ -1,2 +1,4 @@
 # The X post that the ui-layout credit links to. Its number has the shape of a Discord ID.
 value 2135441238375489556
+# The co-author address in two commit messages already on main.
+value north@vardelabs.com
